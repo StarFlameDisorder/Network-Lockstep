@@ -18,6 +18,16 @@ namespace EventProcess
         public static SType Get<SType>() where SType : IEvent, new() {
             return _hub.Get<SType>();
         }
+
+        /// <summary>
+        /// 清空事件中心（编辑器关闭 Domain Reload / 快速进入播放模式时必需）：
+        /// 静态的 _hub 会跨 Play Mode 残留，其中事件实例挂着上一次会话的监听器
+        /// （委托可能指向已销毁对象），不清空会在下次触发时调用到失效回调。
+        /// 由 Core.StaticStateReset 集中入口统一调用。
+        /// </summary>
+        public static void Clear() {
+            _hub.Clear();
+        }
     }
 
     /// <summary>
@@ -80,6 +90,16 @@ namespace EventProcess
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// 清空事件中心（编辑器关闭 Domain Reload / 快速进入播放模式时必需）：
+        /// 本类由静态的 EventBus._hub 持有，会跨 Play Mode 残留；事件实例上挂着上一次会话的
+        /// 监听器（委托可能指向已销毁对象），不清空会在下次触发时调用到失效回调。
+        /// 由 Core.StaticStateReset 集中入口统一调用。
+        /// </summary>
+        public void Clear() {
+            _signals.Clear();
         }
     }
 

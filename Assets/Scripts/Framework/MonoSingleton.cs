@@ -99,5 +99,18 @@ namespace Framework
         {
             
         }
+
+        /// <summary>
+        /// 重置单例静态状态（编辑器关闭 Domain Reload / 快速进入播放模式时必需）：
+        /// 关闭 Domain Reload 后 Unity 不再自动重置静态字段，若不显式清理会残留——
+        /// _instance 指向已销毁对象、_applicationIsQuitting 残留为 true，
+        /// 导致下一次进入播放模式时 Instance 直接返回 null。
+        /// 由 Core.StaticStateReset 集中入口统一调用（新增静态状态请登记到该入口）。
+        /// </summary>
+        public static void ResetStatics()
+        {
+            _instance = null;
+            _applicationIsQuitting = false;
+        }
     }
 }

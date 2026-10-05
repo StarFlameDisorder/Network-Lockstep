@@ -8,6 +8,7 @@ using Core;
 using GameMessage;
 using Google.Protobuf;
 using LobbyMessage;
+using Network.Diagnostics;
 using SyncMessage;
 using UnityEngine;
 
@@ -241,6 +242,8 @@ namespace Network.Server
                 ClientMessage msg = ClientMessage.Parser.ParseFrom(data);
                 if (!TryGetClientId(tcp, out uint clientId, msg.ClientId)) return;
 
+                NetMessageLog.Record(NetSide.Server, NetDir.Receive, NetChannel.Tcp, clientId, data);
+
                 BindTcp(clientId, tcp);
 
                 switch (msg.ContentCase)
@@ -275,6 +278,8 @@ namespace Network.Server
             {
                 ClientMessage msg = ClientMessage.Parser.ParseFrom(data);
                 uint clientId = conv; // KCP conv 即为 clientId
+
+                NetMessageLog.Record(NetSide.Server, NetDir.Receive, NetChannel.Kcp, clientId, data);
                 
                 // 验证 clientId 是否存在
                 lock (_lock)
@@ -329,6 +334,8 @@ namespace Network.Server
 
         public void SendTcp(uint clientId, byte[] data)
         {
+            NetMessageLog.Record(NetSide.Server, NetDir.Send, NetChannel.Tcp, clientId, data);
+
             TcpClient tcp;
             lock (_lock)
             {
@@ -344,6 +351,7 @@ namespace Network.Server
 
         public void SendKcp(uint clientId, byte[] data)
         {
+            NetMessageLog.Record(NetSide.Server, NetDir.Send, NetChannel.Kcp, clientId, data);
             _kcpServer.Send(clientId, data);
         }
 

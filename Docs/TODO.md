@@ -11,10 +11,12 @@
 - [ ] **确定性数学**（寻路硬阻塞）：`Sqrt` / `Sin·Cos`（查表 1°）/ `Atan2` / `Pi` / `Normalize` / `Length` / `Dot` / `MoveTowards` —— 方案已定稿
 - [ ] **`WorldStateHash` 假阴性**：XOR → 顺序无关混合哈希；纳入 `ItemEntity.Owner`/`DeliverCount`
 - [ ] **`MoveDirection` 归一化**：斜向移动快 √2 倍
-- [ ] **验证「快速进入播放模式」改动**：✅ `Tools → 确定性回归测试` **7/7 PASS**（基准哈希 `0xFFF36A30` 一致，2026-10-03）；⬜ 待确认：Project Settings 勾选（Enter Play Mode Options + Disable Domain Reload）+ **连进两次 Play Mode** 无异常（单例不重复 / 日志不串）
+- [x] ~~验证「快速进入播放模式」改动~~ ✅ 2026-10-03 完成：`Tools → 确定性回归测试` **7/7 PASS**（基准哈希一致）；`EditorSettings` 确认 `m_EnterPlayModeOptions=1`；连进 Play Mode 旧日志被正确清理（`StaticStateReset` 生效）
 
 ## P1 · 紧接着
 
+- [ ] **修「连接后操作不了」bug**（2026-10-05 待定位）：`TickGame`/`SendLocalInput` 有两道守卫（`_status != Started`、`State != Connected`），任一命中都会静默不发输入；用 `Tools → 网络消息查看器` 按「记录方 × 方向」四格对照即可定位；根因候选见清单 **P1-9**（开局流程无校验 + 中途加入无快照兜底）
+- [ ] **网络消息查看器**：功能已完成，待用户在 Unity 编译验证后**提交**
 - [ ] **一键本机快速测试**（起服 → 127.0.0.1 自连 → 等握手 → 自动建房开局；单进程跑全链路，零框架改动）—— 详见清单"单人快速测试"节
 - [ ] **可视化调试层**：Gizmos 绘制寻路路径/网格占用/单位体积/拾取半径 + 帧步进（暂停/单帧/倍速）
 - [ ] **回归测试扩展**：为寻路/碰撞加场景断言 + 基准哈希
@@ -42,6 +44,7 @@
 
 | 项 | 时间 |
 |---|---|
+| 网络消息查看器（`NetMessageLog` + Editor 窗口 + 7 处插桩） | 2026-10-05 |
 | 静态状态集中重置（`StaticStateReset`，配合快速进 Play Mode） | 2026-10-03 |
 | 编辑器进入播放模式加速（`Disable Domain Reload`） | 2026-10-03 |
 | asmdef 拆分前置调研（依赖矩阵 + 环 + 方案）→ 程序集依赖分析.md | 2026-10-03 |

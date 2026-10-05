@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ConnectMessage;
 using Framework;
 using Google.Protobuf;
+using Network.Diagnostics;
 using SyncMessage;
 using UnityEngine;
 
@@ -138,6 +139,10 @@ namespace Network.Client
             if (fromTcp) _lastTcpReceiveTime = now;
             else _lastKcpReceiveTime = now;
 
+            // 调试记录（Enabled=false 时零开销；内部加锁，可安全在网络线程调用）
+            NetMessageLog.Record(NetSide.Client, NetDir.Receive,
+                fromTcp ? NetChannel.Tcp : NetChannel.Kcp, _clientId, data);
+
             lock (_queueLock)
             {
                 _messageQueue.Enqueue(data);
@@ -192,7 +197,11 @@ namespace Network.Client
 
         public bool TcpSendMessage(byte[] data)
         {
-            if (TcpIsConnected()) _tcpSocket.Send(data);
+            if (TcpIsConnected())
+            {
+                NetMessageLog.Record(NetSide.Client, NetDir.Send, NetChannel.Tcp, _clientId, data);
+                _tcpSocket.Send(data);
+            }
             return TcpIsConnected();
             //else Debug.Log("TcpSendMessage:未建立连接");
         }
@@ -204,7 +213,11 @@ namespace Network.Client
 
         public void KcpSendMessage(byte[] data)
         {
-            if (KcpIsConnected()) _kcpClient.Send(data);
+            if (KcpIsConnected())
+            {
+                NetMessageLog.Record(NetSide.Client, NetDir.Send, NetChannel.Kcp, _clientId, data);
+                _kcpClient.Send(data);
+            }
         }
 
         public void SetClientId(uint clientId)

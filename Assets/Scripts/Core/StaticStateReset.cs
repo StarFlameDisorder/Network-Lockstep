@@ -1,5 +1,6 @@
 using EventProcess;
 using Framework;
+using Network.Diagnostics;
 using Network.Server;
 using UnityEngine;
 
@@ -27,6 +28,9 @@ namespace Core
             Global.Clear();
             // 网络日志静态队列：防上一次会话的日志串到本次
             DebugLogger.ClearAll();
+            // 消息查看器静态缓冲（_entries）：**不清空**，改插一条会话分隔标记 ——
+            // 抓包记录跨 Play 保留，多次会话可串联对照（Id 连续递增，可据此判断边界）
+            NetMessageLog.MarkSessionStart();
 
             // 事件中心：静态 _hub 跨 Play Mode 残留，其中事件的监听器委托可能指向已销毁对象
             EventBus.Clear();

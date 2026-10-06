@@ -70,14 +70,21 @@ namespace DevelopDebug
 
         private void OnGUI()
         {
+            // IMGUI 每次重绘会跑两个 pass（Layout → Repaint），二者必须产生**完全相同的控件序列**。
+            // 因此依赖数据的刷新（快照 / 过滤 / 限流解析）只在 Layout pass 做：
+            // 若每个 pass 都刷新，pending 与条目数会在两 pass 之间变化，
+            // 工具栏里的条件控件（如"待解析 N"）就会时有时无 → 抛
+            // "Getting control N's position in a group with only N controls"。
+            if (Event.current.type == EventType.Layout)
+            {
+                _view.Clear();
+                _view.AddRange(NetMessageLog.Snapshot());
+
+                CapAndFilter();
+                DecodeLimited();
+            }
+
             DrawToolbar();
-
-            _view.Clear();
-            _view.AddRange(NetMessageLog.Snapshot());
-
-            CapAndFilter();
-            DecodeLimited();
-
             DrawList();
             DrawDetail();
         }
@@ -110,12 +117,16 @@ namespace DevelopDebug
 
             GUILayout.FlexibleSpace();
 
-            if (!string.IsNullOrEmpty(_exportInfo))
-                GUILayout.Label(_exportInfo, EditorStyles.miniLabel);
+            // 注意：这两个标签**必须每次调用**（内容为空即可）——
+            // IMGUI 的 Layout / Repaint 两 pass 要求控件序列完全一致，
+            // 而 _exportInfo（导出后才非空）与 pending（解析进度）都可能变化，
+            // 用 if 包住会让两 pass 的控件数不等，触发同样的 GUILayout 异常。
+            GUILayout.Label(string.IsNullOrEmpty(_exportInfo) ? string.Empty : _exportInfo,
+                EditorStyles.miniLabel);
 
             int pending = CountUnparsed();
-            if (pending > 0)
-                GUILayout.Label($"待解析 {pending}", EditorStyles.miniLabel, GUILayout.Width(80));
+            GUILayout.Label(pending > 0 ? $"待解析 {pending}" : string.Empty,
+                EditorStyles.miniLabel, GUILayout.Width(80));
 
             GUILayout.Label($"共 {_view.Count} 条", EditorStyles.miniLabel, GUILayout.Width(70));
             EditorGUILayout.EndHorizontal();
@@ -146,12 +157,14 @@ namespace DevelopDebug
 
         private void CapAndFilter()
         {
+            // 会话分隔标记始终保留：它是"哪一段属于哪次 Play"的唯一线索，不该被任何过滤器筛掉
             // ① 记录方（本进程角色：客户端 / 服务端）
             if (_sideFilter != 0)
             {
                 var side = _sideFilter == 1 ? NetSide.Client : NetSide.Server;
                 for (int i = _view.Count - 1; i >= 0; i--)
                 {
+                    if (_view[i].IsSessionMark) continue;
                     if (_view[i].Side != side) _view.RemoveAt(i);
                 }
             }
@@ -162,6 +175,7 @@ namespace DevelopDebug
                 bool keepC2S = _dirFilter == 1;
                 for (int i = _view.Count - 1; i >= 0; i--)
                 {
+                    if (_view[i].IsSessionMark) continue;
                     if (NetMessageLog.IsClientToServer(_view[i]) != keepC2S) _view.RemoveAt(i);
                 }
             }
@@ -172,6 +186,7 @@ namespace DevelopDebug
                 var ch = _chFilter == 1 ? NetChannel.Tcp : NetChannel.Kcp;
                 for (int i = _view.Count - 1; i >= 0; i--)
                 {
+                    if (_view[i].IsSessionMark) continue;
                     if (_view[i].Channel != ch) _view.RemoveAt(i);
                 }
             }
@@ -184,6 +199,7 @@ namespace DevelopDebug
                 string key = _searchFilter.Trim();
                 for (int i = _view.Count - 1; i >= 0; i--)
                 {
+                    if (_view[i].IsSessionMark) continue;
                     string text = _view[i].Readable;
                     if (text == null) continue;
                     if (text.IndexOf(key, StringComparison.OrdinalIgnoreCase) < 0)
@@ -231,6 +247,18 @@ namespace DevelopDebug
             for (int i = 0; i < _view.Count; i++)
             {
                 var e = _view[i];
+
+                // 会话分隔标记：画一条横线（不可选中），区分多次「进入播放模式」的记录
+                if (e.IsSessionMark)
+                {
+                    GUILayout.Space(3f);
+                    var line = GUILayoutUtility.GetRect(0f, 1f, GUILayout.ExpandWidth(true));
+                    EditorGUI.DrawRect(line, new Color(0.5f, 0.5f, 0.5f, 0.6f));
+                    EditorGUILayout.LabelField(NetMessageLog.Summary(e), EditorStyles.centeredGreyMiniLabel);
+                    GUILayout.Space(3f);
+                    continue;
+                }
+
                 bool selected = e.Id == _selectedId;
                 string label = NetMessageLog.Summary(e);
 

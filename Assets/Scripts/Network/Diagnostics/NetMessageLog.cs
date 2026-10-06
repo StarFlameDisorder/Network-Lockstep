@@ -26,6 +26,8 @@ namespace Network.Diagnostics
     /// - **线程安全**：服务端收包在网络线程调用，内部用锁保护环形缓冲；
     /// - **类型判定**：消息类型由"谁发出的"决定 —— 客户端发出必为 `ClientMessage`，
     ///   服务端发出必为 `ServerMessage`，无需猜测。
+    /// - **跨播放模式保留**：编辑器关闭 Domain Reload（快速进播放）时**不清空**，
+    ///   改由 <see cref="MarkSessionStart"/> 插入会话分隔标记 —— 多次 Play 的记录可串联对照。
     /// </summary>
     public static class NetMessageLog
     {
@@ -49,8 +51,9 @@ namespace Network.Diagnostics
             public uint Peer;               // 相关的 clientId（服务端侧=对端；客户端侧=自己）
             public byte[] Raw;              // 原始 protobuf 消息体
             public string Readable;         // 惰性解析结果（JSON）
-            public string TypeName;         // 惰性解析出的一级消息类型名（列表摘要用）
+            public string TypeName;         // 惰性解析出一级消息类型名（列表摘要用）
             public bool DecodeFailed;
+            public bool IsSessionMark;      // 会话分隔标记（非真实报文：Raw 为 null，仅用于区分多次 Play）
         }
 
         private static readonly List<Entry> _entries = new();
@@ -92,10 +95,34 @@ namespace Network.Diagnostics
             lock (_lock) return new List<Entry>(_entries);
         }
 
-        /// <summary>清空记录</summary>
+        /// <summary>清空记录（含会话分隔标记）</summary>
         public static void Clear()
         {
             lock (_lock) _entries.Clear();
+        }
+
+        /// <summary>
+        /// 插入一条「会话分隔」标记（**不**清空历史）。
+        /// 由 `Core.StaticStateReset` 在每次进入播放模式前调用：快速进播放模式下记录跨 Play 保留，
+        /// 靠这条标记区分哪一段属于哪次会话（Id 连续递增，也可据此判断边界）；
+        /// 与 `DebugLogger.ClearAll()` 的清空策略不同——抓包记录的价值在于**前后对照**。
+        /// </summary>
+        public static void MarkSessionStart()
+        {
+            var e = new Entry
+            {
+                Id = _nextId++,
+                TimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                IsSessionMark = true,
+                Readable = "（会话分隔：以下为本次进入播放模式后的记录）"   // 预置，避免被"未解析"统计与搜索过滤误判
+            };
+
+            lock (_lock)
+            {
+                _entries.Add(e);
+                if (_entries.Count > MaxEntries)
+                    _entries.RemoveRange(0, _entries.Count - MaxEntries);
+            }
         }
 
         /// <summary>
@@ -104,6 +131,13 @@ namespace Network.Diagnostics
         public static string Decode(Entry e)
         {
             if (e.Readable != null) return e.Readable;
+
+            // 会话分隔标记没有报文可解析
+            if (e.IsSessionMark)
+            {
+                e.Readable = "（会话分隔：以下为本次进入播放模式后的记录）";
+                return e.Readable;
+            }
 
             try
             {
@@ -147,10 +181,15 @@ namespace Network.Diagnostics
         /// <summary>
         /// 单行摘要（列表显示用）。**不触发解析**——未解析时类型显示为 `…`，
         /// 由展示方按帧限流调用 <see cref="Decode"/> 逐步补齐。
+        /// 会话分隔标记返回一条分割线形式的文本。
         /// </summary>
         public static string Summary(Entry e)
         {
             string time = DateTimeOffset.FromUnixTimeMilliseconds(e.TimeMs).ToLocalTime().ToString("HH:mm:ss.fff");
+
+            if (e.IsSessionMark)
+                return $"──────────  新会话 {time}  #{e.Id}  ──────────";
+
             // 记录方短标签：单进程（服务端+客户端同进程）时用于区分同方向的两条记录
             string side = e.Side == NetSide.Client ? "Cli" : "Srv";
             string dir = IsClientToServer(e) ? "C->S" : "S->C";
@@ -160,6 +199,8 @@ namespace Network.Diagnostics
         /// <summary>格式化一条记录（Console 输出；full=false 时截断超长消息）</summary>
         public static string Format(Entry e, bool full)
         {
+            if (e.IsSessionMark) return $"[Net] {Summary(e)}";
+
             string text = Decode(e);
             const int Limit = 1200;
             if (!full && text.Length > Limit)
@@ -175,7 +216,7 @@ namespace Network.Diagnostics
             foreach (var e in list)
             {
                 sb.AppendLine(Summary(e));
-                sb.AppendLine(Decode(e));
+                if (!e.IsSessionMark) sb.AppendLine(Decode(e));
                 sb.AppendLine(new string('-', 60));
             }
             System.IO.File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));

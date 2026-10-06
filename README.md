@@ -4,7 +4,7 @@
 
 一个基于 **Unity** 的多人实时 RTS 帧同步网络对战游戏项目。
 
-> **当前方向：RTS 帧同步**。详见 [Docs/TODO.md](Docs/TODO.md)。
+> **当前方向：RTS 帧同步**。文档见 [Docs/](Docs/)；阶段待办为**本地工作台**，不随仓库分发。
 
 ## 项目定位
 
@@ -34,18 +34,18 @@ RTS 多人实时对战游戏的客户端-服务端完整实现，核心玩法为
 
 ## 项目文档
 
-项目相关的文档、问题追踪、TODO 等统一放在 [Docs/](Docs/) 目录下，便于协作查阅。
+项目相关的文档、问题追踪、方案调研等统一放在 [Docs/](Docs/) 目录下，便于协作查阅。
 
 - [全面重构方案](Docs/全面重构方案.md) — 断线重连 + 网络层重构 + UI/逻辑修复（2026-08-02 规划；阶段A 已完成）
 - [重构方案](Docs/重构方案.md) — 早期架构问题分析、C++→C# 服务端迁移与目标架构设计（历史规划）
 - [服务器重构](Docs/服务器重构.md) — 服务器架构分析 + KCP 重写（KCP 已于 2026-07-30 落地）
-- [TODO](Docs/TODO.md) — 阶段状态、问题备忘录、已落地明细
+- [架构问题清单](Docs/架构问题清单.md) — 已知问题（证据 / 影响面 / 改动建议）+ 寻路与碰撞准备
 
 ---
 
 ## 项目结构
 
-- `Docs/` — 项目文档（重构方案、问题追踪、TODO 等）
+- `Docs/` — 项目文档（架构设计、问题追踪、方案调研等）
 - `Assets/Scripts/Core/` — 游戏核心（GameCore、GameConstants）
 - `Assets/Scripts/Framework/` — 框架基础设施（SubSystemBase、Global、DataProxySystem）
 - `Assets/Scripts/Network/` — 网络层（Client/Server/Base 三块：KcpClient/KcpServer/KcpSession + RoomManager 等）

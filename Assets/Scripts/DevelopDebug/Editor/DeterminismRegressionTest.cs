@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using FrameSync;
 using GamePlay;
-using Network;
+using Core;
 using UnityEditor;
 using UnityEngine;
 
@@ -33,10 +33,10 @@ namespace DevelopDebug
         private static readonly FixedPoint Speed = FixedPoint.FromFloat(10f);
 
         /// <summary>
-        /// 基准哈希基准：seed=12345, 4玩家6物品1000帧 的终态哈希（实测 2026-08-04 = 0xFFF36A30）。
+        /// 基准哈希基准：seed=12345, 4玩家6物品1000帧 的终态哈希（实测 2026-11-08 = 0x00000D7C）。
         /// 任何确定性破坏/行为变化都会使其漂移 → FAIL；若为预期重构，改完后重新实测并更新此值。
         /// </summary>
-        private const uint REFERENCE_HASH = 0xFFF36A30;
+        private const uint REFERENCE_HASH = 0x00000D7C;
         private const string REFERENCE_INFO = "[fuzz seed=12345 4玩家/6物品/1000帧]";
 
         private struct FuzzConfig

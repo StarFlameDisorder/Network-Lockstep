@@ -1,4 +1,4 @@
-using Network;
+using Core;
 
 namespace GamePlay
 {
@@ -48,7 +48,7 @@ namespace GamePlay
             return SqrDistXZ(pos, TrainPos) < r * r;
         }
 
-        /// <summary>拾取半径平方（原始值平方；用 long 防溢出，Q16.16 下 1.2² 已超 int 范围）</summary>
+        /// <summary>拾取半径平方（原始值平方，量纲 2^20；用 long 承载，避免大半径/大坐标时 int32 溢出）</summary>
         public static long PickupRadiusSqRaw
         {
             get

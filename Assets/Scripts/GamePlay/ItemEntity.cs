@@ -1,5 +1,5 @@
 using GameMessage;
-using Network;
+using Core;
 using UnityMath;
 using UnityEngine;
 using Object = UnityEngine.Object;

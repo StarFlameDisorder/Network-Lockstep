@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Network;
+using Core;
 
 namespace FrameSync
 {

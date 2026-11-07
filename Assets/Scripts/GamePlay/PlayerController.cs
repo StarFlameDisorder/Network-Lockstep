@@ -1,7 +1,7 @@
 using System;
 using Framework;
 using FrameSync;
-using Network;
+using Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using FrameSync;
 using GameMessage;
-using Network;
+using Core;
 using UnityEngine;
 using UnityMath;
 using Object = UnityEngine.Object;

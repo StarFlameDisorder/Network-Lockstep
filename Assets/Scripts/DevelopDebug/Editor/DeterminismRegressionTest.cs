@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using FrameSync;
@@ -14,7 +15,7 @@ namespace DevelopDebug
     /// 确定性回归测试：
     /// 1. 脚本化场景——双人冲突裁决/送达/放到地上的确定性语义
     /// 2. fuzz 随机场景——多 seed 随机玩家/物品布局 + 随机指令（含空帧/null 缺口碑）/多帧
-    /// 3. 基准哈希——固定配置下终态哈希必须与基准一致（任何模拟行为变化 → 漂移 → FAIL）
+    /// 3. 历史位置基准 + 哈希契约——保留旧基准护栏，并独立验证新算法与字段覆盖
     /// 4. 变异自检（单独菜单）——注入已知分歧，验证测试确实能抓到（防"永远通过"）
     /// 每个场景都在两个独立模拟世界间逐帧断言：全状态位一致 + 世界哈希一致（与线上 Desync 同一实现）。
     /// </summary>
@@ -33,8 +34,8 @@ namespace DevelopDebug
         private static readonly FixedPoint Speed = FixedPoint.FromFloat(10f);
 
         /// <summary>
-        /// 基准哈希基准：seed=12345, 4玩家6物品1000帧 的终态哈希（实测 2026-11-08 = 0x00000D7C）。
-        /// 任何确定性破坏/行为变化都会使其漂移 → FAIL；若为预期重构，改完后重新实测并更新此值。
+        /// 历史 XOR 位置基准：seed=12345, 4玩家6物品1000帧 的终态值 0x00000D7C。
+        /// 更换生产哈希不更新这个值，保留原有行为护栏；XOR 本身有盲区，仍需逐字段与语义断言。
         /// </summary>
         private const uint REFERENCE_HASH = 0x00000D7C;
         private const string REFERENCE_INFO = "[fuzz seed=12345 4玩家/6物品/1000帧]";
@@ -73,7 +74,7 @@ namespace DevelopDebug
             Debug.Log(MutationCheck());
         }
 
-        /// <summary>主入口：脚本化 + fuzz×5 + 基准哈希，返回 PASS/FAIL 汇总</summary>
+        /// <summary>主入口：脚本化 + fuzz×5 + 历史位置基准 + 哈希契约，返回 PASS/FAIL 汇总</summary>
         public static string Run()
         {
             try { return RunAll(); }
@@ -178,7 +179,7 @@ namespace DevelopDebug
 
         /// <summary>
         /// 逐帧全状态位比较（比哈希更强的确定性断言）：
-        /// 哈希对"携带物与玩家同 XZ"存在 XOR 抵消盲区，直接逐字段比较才能抓到细微分歧。
+        /// 旧 XOR 对"携带物与玩家同 XZ"存在抵消盲区；新哈希仍有碰撞可能，保留逐字段比较。
         /// 返回 null = 一致；否则返回首个不一致描述。
         /// </summary>
         private static string CompareState(World a, World b)
@@ -399,14 +400,120 @@ namespace DevelopDebug
             return $"PASS 终态哈希={finalHash:X8}";
         }
 
-        /// <summary>基准哈希场景：固定配置的终态哈希必须与基准一致（防回归）</summary>
+        /// <summary>历史位置基准：保留旧 XOR 值，避免更换生产哈希时顺带接受模拟行为漂移。</summary>
         private static string RunReferenceHashScenario()
         {
-            string r = RunFuzzScenario(12345, 4, 6, 1000, out uint hash);
-            if (!r.StartsWith("PASS")) return r;
+            var world = CreateFuzzWorld(12345, 6, 4);
+            var plan = GenerateFuzzInputs(12345, 4, 1000);
+            for (int f = 0; f < plan.Length; f++)
+                PushAndStep(world, (ulong)(f + 1), plan[f]);
+
+            int legacy = 0;
+            foreach (var player in world.Players.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                var pos = player.Value.Position;
+                legacy ^= pos.GetRawX() ^ pos.GetRawY() ^ pos.GetRawZ();
+            }
+            foreach (var item in world.Items.OrderBy(i => i.Id))
+                legacy ^= item.Position.GetRawX() ^ item.Position.GetRawY() ^ item.Position.GetRawZ();
+            uint hash = unchecked((uint)legacy);
             return hash == REFERENCE_HASH
-                ? $"PASS 基准哈希一致 {hash:X8}"
-                : $"FAIL 基准哈希漂移 期望={REFERENCE_HASH:X8} 实际={hash:X8}——模拟行为已变化，若为预期重构请更新 REFERENCE_HASH";
+                ? $"PASS 历史位置基准一致 {hash:X8}"
+                : $"FAIL 历史位置基准漂移 期望={REFERENCE_HASH:X8} 实际={hash:X8}——先检查模拟行为，不因生产哈希更换而更新基准";
+        }
+
+        /// <summary>仅用 raw 构造哈希用例，包含在不同文化下排序不同的玩家名。</summary>
+        private static World CreateHashWorld(bool reverse = false)
+        {
+            var world = new World();
+            string[] names = { "I", "ı", "ä", "z" };
+            for (int index = 0; index < names.Length; index++)
+            {
+                int i = reverse ? names.Length - index - 1 : index;
+                string name = names[i];
+                world.Players.Add(name, new PlayerEntity(name,
+                    FixedPointVector3.FromRawValue(i * 7 - 10, i, -i), FrameSpace, Speed));
+            }
+            world.Items.Add(new ItemEntity(2, FixedPointVector3.FromRawValue(-20, 0, 5))
+                { Owner = "I", DeliverCount = 3 });
+            world.Items.Add(new ItemEntity(9, FixedPointVector3.FromRawValue(8, -3, 12)));
+            if (reverse) world.Items.Reverse();
+            return world;
+        }
+
+        /// <summary>
+        /// 验证哈希编码/字段覆盖，不用生产混合函数计算期望值。
+        /// 已知向量来自独立按小端整数、UTF-16LE 字节编码计算的 FNV-1a。
+        /// 有限用例只能防止已知盲区回归，不能证明 32 位哈希无碰撞。
+        /// </summary>
+        private static string RunHashContractScenario()
+        {
+            uint empty = WorldStateHash.Compute(new Dictionary<string, PlayerEntity>(), new List<ItemEntity>());
+            if (empty != 0xA3D4934Eu) return $"FAIL 空世界已知向量 实际={empty:X8}";
+            var baseline = CreateHashWorld();
+            uint expected = WorldStateHash.Compute(baseline.Players, baseline.Items);
+            if (expected != 0xD9526E3Bu) return $"FAIL 非空世界已知向量 实际={expected:X8}";
+
+            var originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                foreach (string culture in new[] { "en-US", "tr-TR", "sv-SE" })
+                {
+                    CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+                    var reversed = CreateHashWorld(reverse: true);
+                    if (WorldStateHash.Compute(reversed.Players, reversed.Items) != expected)
+                        return $"FAIL 插入顺序/文化影响哈希 culture={culture}";
+                }
+            }
+            finally { CultureInfo.CurrentCulture = originalCulture; }
+
+            string CheckMutation(string label, Action<World> mutate)
+            {
+                var changed = CreateHashWorld();
+                mutate(changed);
+                return WorldStateHash.Compute(changed.Players, changed.Items) == expected
+                    ? $"FAIL 未检出哈希差异：{label}" : null;
+            }
+
+            var mutations = new KeyValuePair<string, Action<World>>[]
+            {
+                new("交换玩家位置（旧 XOR 盲区）", w =>
+                {
+                    var a = w.Players["I"].Position;
+                    var b = w.Players["z"].Position;
+                    w.Players["I"] = new PlayerEntity("I", b, FrameSpace, Speed);
+                    w.Players["z"] = new PlayerEntity("z", a, FrameSpace, Speed);
+                }),
+                new("交换物品位置（旧 XOR 盲区）", w =>
+                {
+                    var pos = w.Items[0].Position;
+                    w.Items[0].Position = w.Items[1].Position;
+                    w.Items[1].Position = pos;
+                }),
+                new("玩家字典身份", w =>
+                {
+                    var player = w.Players["I"];
+                    w.Players.Remove("I");
+                    w.Players.Add("J", player);
+                }),
+                new("玩家实体身份", w => w.Players["I"] = new PlayerEntity("J", w.Players["I"].Position, FrameSpace, Speed)),
+                new("物品身份", w => w.Items[0] = new ItemEntity(3, w.Items[0].SpawnPos)
+                    { Position = w.Items[0].Position, Owner = w.Items[0].Owner, DeliverCount = w.Items[0].DeliverCount }),
+                new("物品归属", w => w.Items[0].Owner = "z"),
+                new("送达次数", w => w.Items[0].DeliverCount++),
+                new("出生位置", w => w.Items[0] = new ItemEntity(2, FixedPointVector3.FromRawValue(-19, 0, 5))
+                    { Position = w.Items[0].Position, Owner = w.Items[0].Owner, DeliverCount = w.Items[0].DeliverCount }),
+                new("坐标轴互换", w => w.Items[0].Position = FixedPointVector3.FromRawValue(5, 0, -20)),
+                new("玩家数量", w => w.Players.Remove("I")),
+                new("物品数量", w => w.Items.RemoveAt(0)),
+                new("含零码元的字符串", w => w.Items[0].Owner = "I\0"),
+            };
+            foreach (var mutation in mutations)
+            {
+                string error = CheckMutation(mutation.Key, mutation.Value);
+                if (error != null) return error;
+            }
+            return $"PASS 已知向量/顺序与文化无关/{mutations.Length}项字段变异";
         }
 
         #endregion
@@ -438,6 +545,12 @@ namespace DevelopDebug
             string reference = RunReferenceHashScenario();
             if (reference.StartsWith("PASS")) pass++;
             sb.AppendLine($"[基准哈希] {reference} {REFERENCE_INFO}");
+
+            // 4. 哈希契约：独立向量、跨文化顺序与字段变异。
+            total++;
+            string hashContract = RunHashContractScenario();
+            if (hashContract.StartsWith("PASS")) pass++;
+            sb.AppendLine($"[哈希契约] {hashContract}");
 
             return $"{(pass == total ? "PASS" : "FAIL")} 汇总 {pass}/{total} 通过\n" + sb;
         }

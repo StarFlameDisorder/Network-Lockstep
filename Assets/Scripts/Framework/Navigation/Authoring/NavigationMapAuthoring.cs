@@ -1,6 +1,9 @@
 using System;
 using Core;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace Framework.Navigation
 {
@@ -44,5 +47,12 @@ namespace Framework.Navigation
         {
             _navigationSystem.NavGrid.DebugShow();
         }
+
+#if UNITY_EDITOR
+        private void OnDrawGizmos()
+        {
+            _navigationSystem?.NavGrid?.DrawObstacleOutlines();
+        }
+#endif
     }
 }

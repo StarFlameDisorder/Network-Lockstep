@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Text;
 using Core;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEngine.Rendering;
+#endif
 
 namespace Framework.Navigation
 {
@@ -136,6 +140,58 @@ namespace Framework.Navigation
         #endregion
 
         #region Debug
+
+#if UNITY_EDITOR
+        /// <summary>绘制障碍格轮廓和导航网格外边界。</summary>
+        public void DrawObstacleOutlines()
+        {
+            if (Size.x == 0 || Size.y == 0)
+                return;
+
+            using (new Handles.DrawingScope(Color.red, Matrix4x4.identity))
+            {
+                CompareFunction previousDepthTest = Handles.zTest;
+                try
+                {
+                    Handles.zTest = CompareFunction.Always;
+                    float cellSize = CellSize.ToFloat();
+                    float height = cellSize * 0.05f;
+                    float half = cellSize * 0.5f;
+                    Vector3 halfCell = new Vector3(half, 0f, half);
+                    Vector3 offset = Vector3.up * height;
+                    const float lineWidth = 3f;
+                    for (int z = 0; z < Size.y; z++)
+                    {
+                        for (int x = 0; x < Size.x; x++)
+                        {
+                            if (_cells[x, z] != OBSTACLE)
+                                continue;
+
+                            Vector3 center = CellToWorldCenter(new Vector2Int(x, z)).ToVector3() + offset;
+                            DrawOutline(center - halfCell, center + halfCell, lineWidth);
+                        }
+                    }
+
+                    Handles.color = Color.yellow;
+                    DrawOutline(Origin.ToVector3() + offset, CellToWorld(Size).ToVector3() + offset, lineWidth);
+                }
+                finally
+                {
+                    Handles.zTest = previousDepthTest;
+                }
+            }
+        }
+
+        private static void DrawOutline(Vector3 min, Vector3 max, float lineWidth)
+        {
+            Vector3 nearRight = new Vector3(max.x, min.y, min.z);
+            Vector3 farLeft = new Vector3(min.x, min.y, max.z);
+            Handles.DrawLine(min, nearRight, lineWidth);
+            Handles.DrawLine(nearRight, max, lineWidth);
+            Handles.DrawLine(max, farLeft, lineWidth);
+            Handles.DrawLine(farLeft, min, lineWidth);
+        }
+#endif
 
         public void DebugShow()
         {

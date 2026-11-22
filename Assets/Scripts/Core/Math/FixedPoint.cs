@@ -54,6 +54,26 @@ namespace Core
         }
 
         /// <summary>
+        /// 除法后向下取整为整数（负值向 -∞），用于换算格号、分块索引等"落在第几格"的场景。
+        /// </summary>
+        /// <remarks>
+        /// 等价于 <c>floor(a / b)</c> 的整数值。
+        /// 除零抛 <see cref="DivideByZeroException"/>，结果超出 int32 抛 <see cref="OverflowException"/>。
+        /// </remarks>
+        public static int FloorDiv(FixedPoint a, FixedPoint b)
+        {
+            if (b._value == 0)
+                throw new DivideByZeroException("FixedPoint 除法：除数 raw 为 0");
+
+            long quotient = (long)a._value / b._value;
+            long remainder = (long)a._value % b._value;
+            // 余数与除数异号处理
+            if (remainder != 0 && (remainder < 0) != (b._value < 0))
+                quotient--;
+            return checked((int)quotient);
+        }
+
+        /// <summary>
         /// 从原始数据创建定点数
         /// </summary>
         /// <param name="value">原始整数值（已缩放的值）</param>
@@ -198,6 +218,15 @@ namespace Core
         {
             return new Vector3(_x.ToFloat(), _y.ToFloat(), _z.ToFloat());
         }
+
+        /// <summary>X 分量</summary>
+        public FixedPoint X => _x;
+
+        /// <summary>Y 分量</summary>
+        public FixedPoint Y => _y;
+
+        /// <summary>Z 分量</summary>
+        public FixedPoint Z => _z;
 
         // 获取原始整数值（int 形式，定点数缩放后的值）
         public int GetRawX() => _x.GetRawValue();

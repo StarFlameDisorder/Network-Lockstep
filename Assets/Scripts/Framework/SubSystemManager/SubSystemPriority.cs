@@ -10,6 +10,7 @@ namespace Framework
         GameClient = -190000,
         TimerManager = -120,
         DataProxyManager = -100,
+        NavigationSystem = -99,
         GamePlay = -90,
 
     }

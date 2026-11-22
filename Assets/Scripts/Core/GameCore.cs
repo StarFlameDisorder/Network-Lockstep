@@ -1,6 +1,7 @@
 using Framework;
 using Framework.TimerSystem;
 using FrameSync;
+using Framework.Navigation;
 using Network.Client;
 using Network.Server;
 using UnityEngine;
@@ -10,7 +11,7 @@ namespace Core
     /// <summary>
     /// 游戏核心索引
     /// </summary>
-    
+    [DefaultExecutionOrder(-1000)]
     public class GameCore: MonoSingleton<GameCore>
     {
         #region 组件
@@ -20,11 +21,15 @@ namespace Core
         public GameServer GameServer { get; private set; }
         public GameClient GameClient { get; private set; }
         public GameSync GameSync { get; private set; }
+        
         #endregion
 
         #region 属性
 
         public bool IsPaused;
+
+        [Tooltip("是否初始化服务端、客户端和帧同步；仅在启动时读取")]
+        [SerializeField] private bool _enableNetworking = true;
         
         [SerializeField] private GameObject _playerPrefab;
 
@@ -53,14 +58,22 @@ namespace Core
             DataProxyMgr = SystemMgr.RegisterSystem<DataProxyManager>();
             TimerMgr = SystemMgr.RegisterSystem<TimerManager>();
             
-            // 服务端子系统中立（独立线程运行网络监听）
-            GameServer = SystemMgr.RegisterSystem<GameServer>();
-            GameClient = SystemMgr.RegisterSystem<GameClient>();
+            if (_enableNetworking)
+            {
+                // 服务端子系统中立（独立线程运行网络监听）
+                GameServer = SystemMgr.RegisterSystem<GameServer>();
+                GameClient = SystemMgr.RegisterSystem<GameClient>();
+            }
             
-            // 帧同步主控
-            GameSync = SystemMgr.RegisterSystem<GameSync>();
-            GameSync.InjectPrefab(_playerPrefab);
-            GameSync.PostInit();
+            
+            
+            if (_enableNetworking)
+            {
+                // 帧同步主控
+                GameSync = SystemMgr.RegisterSystem<GameSync>();
+                GameSync.InjectPrefab(_playerPrefab);
+                GameSync.PostInit();
+            }
         }
         
         /// <summary>

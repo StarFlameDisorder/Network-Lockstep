@@ -52,6 +52,7 @@ namespace Framework.Navigation
             CellSize = cellSize;
             Origin = origin;
             _cells = new int[size.x, size.y];
+            Clear();
         }
 
         #region 坐标转换
@@ -73,37 +74,53 @@ namespace Framework.Navigation
         /// <summary>
         /// 网格坐标转世界坐标，返回格子的角点（X/Z 最小的那个角）
         /// </summary>
-        public FixedPointVector3 CellToWorld(Vector2Int cell)
+        public FixedPointVector3 CellToWorld(Vector2Int pos)
         {
             return new FixedPointVector3(
-                Origin.X + CellSize * FixedPoint.FromInt(cell.x),
+                Origin.X + CellSize * FixedPoint.FromInt(pos.x),
                 Origin.Y,
-                Origin.Z + CellSize * FixedPoint.FromInt(cell.y));
+                Origin.Z + CellSize * FixedPoint.FromInt(pos.y));
         }
 
         /// <summary>
         /// 网格坐标转世界坐标，返回格子的中心
         /// </summary>
-        public FixedPointVector3 CellToWorldCenter(Vector2Int cell)
+        public FixedPointVector3 CellToWorldCenter(Vector2Int pos)
         {
             FixedPoint half = CellSize / FixedPoint.FromInt(2);
             return new FixedPointVector3(
-                Origin.X + CellSize * FixedPoint.FromInt(cell.x) + half,
+                Origin.X + CellSize * FixedPoint.FromInt(pos.x) + half,
                 Origin.Y,
-                Origin.Z + CellSize * FixedPoint.FromInt(cell.y) + half);
+                Origin.Z + CellSize * FixedPoint.FromInt(pos.y) + half);
         }
 
         /// <summary>
         /// 判断网格坐标是否落在有效范围内
         /// </summary>
-        public bool Contains(Vector2Int cell)
+        public bool Contains(Vector2Int pos)
         {
-            return cell.x >= 0 && cell.y >= 0 && cell.x < Size.x && cell.y < Size.y;
+            return pos.x >= 0 && pos.y >= 0 && pos.x < Size.x && pos.y < Size.y;
         }
 
         #endregion
 
         #region 代价
+
+        public void Clear()
+        {
+            for (int i = 0; i < Size.x; i++)
+            {
+                for (int j = 0; j < Size.y; j++)
+                {
+                    _cells[i, j] = DEFAULT_COST;
+                }
+            }
+        }
+
+        public int this[Vector2Int pos]
+        {
+            get=> _cells[pos.x, pos.y];
+        }
 
         public void SetObstacle(Vector2Int pos)
         {
@@ -125,7 +142,7 @@ namespace Framework.Navigation
         {
             if (Contains(pos))
             {
-                _cells[pos.x, pos.y]=0;
+                _cells[pos.x, pos.y]=DEFAULT_COST;
             }
         }
 
@@ -136,7 +153,11 @@ namespace Framework.Navigation
                 RemoveObstacle(pos);
             }
         }
-        
+
+        public bool IsWalkable(Vector2Int pos)
+        {
+            return Contains(pos) &&  _cells[pos.x, pos.y] != OBSTACLE;
+        }
         #endregion
 
         #region Debug

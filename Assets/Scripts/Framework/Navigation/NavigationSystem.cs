@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Text;
 using Core;
+using NUnit.Framework;
 using UnityEngine;
 
 namespace Framework.Navigation
@@ -12,7 +15,7 @@ namespace Framework.Navigation
         public Vector2Int MapSize {get; private set;}
         public FixedPoint[] TierRadii {get; private set;}
 
-        private AStarNavigation _navigationSystem;
+        private AStarNavigation _navigation;
         private NavGrid _navGrid;
         
         public NavGrid NavGrid => _navGrid;
@@ -28,7 +31,7 @@ namespace Framework.Navigation
             MapSize = size;
             TierRadii = tierRadii;
             _navGrid = new NavGrid(size, cellSize, origin);
-            _navigationSystem = new AStarNavigation(_navGrid);
+            _navigation = new AStarNavigation(_navGrid);
             Bake();
         }
 
@@ -37,11 +40,21 @@ namespace Framework.Navigation
         /// </summary>
         public void Bake()
         {
+            _navGrid.Clear();
             ObstacleAuthoringBase[] authorings = GameObject.FindObjectsByType<ObstacleAuthoringBase>();
             foreach (ObstacleAuthoringBase authoring in authorings)
             {
                 _navGrid.SetObstacle(authoring.GetObstacle());
             }
+
+            List<Vector2Int> paths =_navigation.FindPath(new Vector2Int(1, 1), new Vector2Int(18, 18));
+            StringBuilder sb=new StringBuilder();
+            for (int i = 0; i < paths.Count; i++)
+            {
+                sb.Append($"({paths[i].x},{paths[i].y})");
+                if (i != paths.Count - 1) sb.Append(" -> ");
+            }
+            Debug.Log(sb.ToString());
         }
     }
 }

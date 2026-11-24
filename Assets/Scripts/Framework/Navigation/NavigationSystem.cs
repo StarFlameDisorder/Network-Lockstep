@@ -47,14 +47,15 @@ namespace Framework.Navigation
                 _navGrid.SetObstacle(authoring.GetObstacle());
             }
 
-            List<Vector2Int> paths =_navigation.FindPath(new Vector2Int(1, 1), new Vector2Int(18, 18));
+            PathStatus status =_navigation.FindPath(new Vector2Int(1, 1), new Vector2Int(18, 18),
+                out List<Vector2Int> paths);
             StringBuilder sb=new StringBuilder();
             for (int i = 0; i < paths.Count; i++)
             {
                 sb.Append($"({paths[i].x},{paths[i].y})");
                 if (i != paths.Count - 1) sb.Append(" -> ");
             }
-            Debug.Log(sb.ToString());
+            Debug.Log($"[Client][NavigationSystem] 寻路结果：{status}，路径：{sb}");
         }
     }
 }

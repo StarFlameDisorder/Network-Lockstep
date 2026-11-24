@@ -4,13 +4,16 @@ using UnityEngine;
 namespace Framework.Navigation
 {
     /// <summary>
-    /// 寻路结果
+    /// 寻路结果状态。
     /// </summary>
     public enum PathStatus
     {
-        Valid,//有效
-        Invalid,//无效，起终点越界
-        NoPath,//无路径 未来采用前往最近可用点
+        /// <summary>找到路径，包含起点与终点；两点相同时仅包含该点。</summary>
+        Valid,
+        /// <summary>搜索范围无效，或起终点越界、超出搜索范围、不可通行。</summary>
+        Invalid,
+        /// <summary>起终点有效，但搜索范围内不存在可通行路径。</summary>
+        NoPath,
     }
     
     public class AStarNavigation
@@ -88,39 +91,33 @@ namespace Framework.Navigation
             _map = new AStarMap(_navGrid.Size);
         }
 
-        public List<Vector2Int> FindPath(Vector2Int start, Vector2Int end)
+        /// <summary>在整个地图内寻路，返回路径及结果状态。</summary>
+        public PathStatus FindPath(Vector2Int start, Vector2Int end, out List<Vector2Int> paths)
         {
-            return FindPath(start, end,Vector2Int.zero,new Vector2Int(_navGrid.Size.x-1,_navGrid.Size.y-1));
+            return FindPath(start, end,Vector2Int.zero,new Vector2Int(_navGrid.Size.x-1,_navGrid.Size.y-1), out paths);
         }
 
-        public List<Vector2Int> FindPath(Vector2Int start, Vector2Int end,Vector2Int min,  Vector2Int max)
+        /// <summary>在地图内的闭区间矩形范围中寻路，通过输出参数提供路径，失败时输出空列表。</summary>
+        /// <remarks>范围两端及起终点必须在地图内，起终点还必须位于搜索范围内且可通行。</remarks>
+        public PathStatus FindPath(Vector2Int start, Vector2Int end,Vector2Int min,  Vector2Int max,
+            out List<Vector2Int> paths)
         {
-            //TODO:范围限制 
-            //TODO:斜角穿墙
             //TODO:找到最近可走点
             //TODO:坐标对齐没过
-            //TODO:寻路情况输出
-            List<Vector2Int> paths = new();
+            paths = new List<Vector2Int>();
 
-            if (min.x > max.x || min.y > max.y)
+            if (min.x > max.x || min.y > max.y ||
+                !_navGrid.Contains(min) || !_navGrid.Contains(max))
+                return PathStatus.Invalid;
+
+            if (!IsWithinBounds(start, min, max) || !IsWithinBounds(end, min, max) ||
+                !_navGrid.IsWalkable(start) || !_navGrid.IsWalkable(end))
+                return PathStatus.Invalid;
+
+            if (start == end)
             {
-                Debug.LogWarning("[Navigation] 超出限定范围");
-                return paths;
-            }
-            if(start==end) 
-            {
-                Debug.LogWarning("[Navigation] 起点终点一致");
-                return paths;
-            }
-            if(!_navGrid.IsWalkable(start))
-            {
-                Debug.LogWarning("[Navigation] 起点不可通行");
-                return paths;
-            }
-            if(!_navGrid.IsWalkable(end))
-            {
-                Debug.LogWarning("[Navigation] 终点不可通行");
-                return paths;
+                paths.Add(start);
+                return PathStatus.Valid;
             }
 
             for (int i = 0; i < _navGrid.Size.x; i++)
@@ -161,15 +158,22 @@ namespace Framework.Navigation
                     }
                     paths.Add(start);
                     paths.Reverse();
-                    return paths;
+                    return PathStatus.Valid;
                 }
                 
                 //扩展邻居
                 for(int i=0;i<8;i++)
                 {
                     Vector2Int pos=current+offsets[i];
+                    if (!IsWithinBounds(pos, min, max))continue;
                     if (!_navGrid.IsWalkable(pos))continue;
                     if(_map[pos.x, pos.y].Visited)continue;
+
+                    // 斜向移动要求两侧直行格均可通行，避免路径切过障碍拐角。
+                    if (i >= 4 &&
+                        (!_navGrid.IsWalkable(new Vector2Int(pos.x, current.y)) ||
+                         !_navGrid.IsWalkable(new Vector2Int(current.x, pos.y))))
+                        continue;
                     
                     int newG = _map[current].G+_navGrid[pos]*(i<4 ? STRAIGHT_COST : DIAGONAL_COST);
                     if (newG < _map[pos].G)
@@ -183,11 +187,16 @@ namespace Framework.Navigation
                     }
                 }
             }
-            Debug.LogWarning("[Navigation] 未找到路径");
-            return paths;
+            return PathStatus.NoPath;
         }
 
         #region 辅助方法
+
+        /// <summary>判断坐标是否位于包含边界的搜索范围内。</summary>
+        private static bool IsWithinBounds(Vector2Int pos, Vector2Int min, Vector2Int max)
+        {
+            return pos.x >= min.x && pos.y >= min.y && pos.x <= max.x && pos.y <= max.y;
+        }
 
         private int Heuristic(Vector2Int start, Vector2Int end)
         {

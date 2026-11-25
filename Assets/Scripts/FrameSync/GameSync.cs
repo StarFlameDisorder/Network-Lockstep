@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Core;
 using Framework;
 using GameMessage;
@@ -121,7 +122,7 @@ namespace FrameSync
         {
             EndGame();
             _players.Clear();
-            _frameBuffers.Clear();
+            _frameBuffer.Reset();
             ClearItems();
             if (_hud != null)
             {
@@ -143,10 +144,11 @@ namespace FrameSync
         }
         
         private Dictionary<string, PlayerEntity> _players = new();
-        /// <summary>每个玩家的帧缓冲（框架层：缓冲/帧号/缺口/追帧），与玩家实体一一对应</summary>
-        private Dictionary<string, FrameBuffer> _frameBuffers = new();
-        /// <summary>帧缓冲只读访问（调试面板用）</summary>
-        public IReadOnlyDictionary<string, FrameBuffer> FrameBuffers => _frameBuffers;
+        private readonly FrameBuffer _frameBuffer = new();
+        /// <summary>最近完成的世界帧，供调试面板读取。</summary>
+        public ulong LastExecutedFrameId => _frameBuffer.LastExecutedFrameId;
+        /// <summary>待执行的世界帧数，供调试面板读取。</summary>
+        public int BufferedFrameCount => _frameBuffer.Count;
 
         /// <summary>物品世界（协作搬运 demo）：所有客户端确定性模拟，不直接联网，天然一致</summary>
         private readonly List<ItemEntity> _items = new();
@@ -209,7 +211,6 @@ namespace FrameSync
                 FixedPointVector3 startPos = FixedPointVector3.FromVector3(o.transform.position);
                 var entity = new PlayerEntity(playerName, startPos, _gameFrameSpacing, _speed);
                 _players.Add(playerName, entity);
-                _frameBuffers.Add(playerName, new FrameBuffer());
                 
                 // 绑定表现层
                 var view = o.GetComponent<PlayerView>();
@@ -305,11 +306,7 @@ namespace FrameSync
         private void LeaveRoom(PlayerLeaveRoomResponse response)
         {
             Debug.Log("[Client][GameSync] 收到PlayerLeaveRoomResponse");
-            if (_players.Remove(response.Name, out var entity))
-            {
-                entity.Destroy();
-            }
-            _frameBuffers.Remove(response.Name);
+            // 房间通知独立于帧广播。保留本局已创建的实体，以便执行积压帧和恢复快照。
             _pendingPlayerNames.Remove(response.Name);
 
             // 大厅动态显示：其他玩家离开房间
@@ -328,10 +325,14 @@ namespace FrameSync
                 entity.Destroy();
             }
             _players.Clear();
-            _frameBuffers.Clear();
+            _frameBuffer.Reset();
             _pendingPlayerNames.Clear();
             ClearItems();
             _latestServerFrameId = 0;
+            _lastSnapshotFrameId = 0;
+            _lastAppliedSnapshotFrameId = null;
+            _lastHashReportedFrame = 0;
+            _reportedGapFrameId = 0;
             _sendSeq = 1;
             EndGame();
         }
@@ -358,7 +359,7 @@ namespace FrameSync
         private UInt64 _sendSeq = 1;                   // 本地发送序号（仅用于跟踪，非帧权威）
         private UInt64 _latestServerFrameId;           // 服务端广播的最新帧号（权威）
         private UInt64 _lastSnapshotFrameId;           // 上次上报快照的帧号（避免漏报/重复上报）
-        private UInt64 _lastAppliedSnapshotFrameId;    // 最近一次应用（重建）的快照帧号（去重用）
+        private ulong? _lastAppliedSnapshotFrameId;    // 最近一次应用（重建）的快照帧号（去重用）
         private readonly List<InputCommand> _pendingEvents = new(); // 事件型命令（MoveTo/Attack/...），发送后清空
         private InputCommand _lastMoveDirection;                   // 持续型命令：最后一次 MoveDirection（每帧重发）
         private bool _hasMoveDirection;
@@ -485,15 +486,15 @@ namespace FrameSync
         /// 快照上报（D1：任意客户端定时上报，服务端缓存为权威快照，供断线重连/中途加入恢复）。
         /// 独立于输入发送，按"超过上次上报帧+间隔"触发而非取模，避免帧号批量到达跳变时漏报。
         /// </summary>
-        private void TryReportSnapshot()
+        private void TryReportSnapshot(ulong executedFrame)
         {
             if (_gameClient.State != GameClient.ConnectionState.Connected) return;
 
             ulong snapshotSpacing = (UInt64)(_gameFrameRate * _snapshotSpacing);
-            if (_latestServerFrameId > 0 && _latestServerFrameId >= _lastSnapshotFrameId + snapshotSpacing)
+            if (executedFrame >= _lastSnapshotFrameId + snapshotSpacing)
             {
-                SyncSnapshot(_latestServerFrameId, _gameClient.GetClientId());
-                _lastSnapshotFrameId = _latestServerFrameId;
+                SyncSnapshot(executedFrame, _gameClient.GetClientId());
+                _lastSnapshotFrameId = executedFrame;
             }
         }
 
@@ -502,8 +503,8 @@ namespace FrameSync
             GameSnapshot snapshot = new GameSnapshot();
             foreach (var pair in _players)
             {
-                // 恢复点 = 每个玩家各自执行到的帧号（缓冲进度由框架层维护）
-                snapshot.PlayerSSs.Add(pair.Value.GetSnapshotSync(_frameBuffers[pair.Key].LastExecutedFrameId));
+                // 快照内各玩家和共享物品都对应同一个已执行世界帧。
+                snapshot.PlayerSSs.Add(pair.Value.GetSnapshotSync(frameId));
             }
 
             // 物品状态进快照（协作搬运 demo：位置/持有者/送达次数，重连/中途加入恢复用）
@@ -553,13 +554,7 @@ namespace FrameSync
             // 1. 发送本帧本地输入到服务器
             SendLocalInput();
             
-            // 2. 快照上报（服务端缓存为权威快照，供断线重连/中途加入恢复）
-            TryReportSnapshot();
-            
-            // 3. 哈希上报（Desync 检测：服务端跨客户端比对，不一致广播 DesyncNotice）
-            TryReportHash();
-            
-            // 4. 框架调度：从缓冲取每帧输入喂给实体执行（缺口/离线 = 喂 null，实体冻结）
+            // 2. 消费完整世界帧，执行后按实际帧号上报。
             ApplyFrames();
         }
 
@@ -572,13 +567,10 @@ namespace FrameSync
         /// 所有客户端在同一批帧号上报 → 服务端可精确比对同帧哈希
         /// （修复原 ±1 容差假阳性：每帧都在变的世界上，帧号差 1 = 状态本就不同）。
         /// </summary>
-        private void TryReportHash()
+        private void TryReportHash(ulong executedFrame)
         {
             if (_gameClient.State != GameClient.ConnectionState.Connected) return;
             if (_players.Count == 0) return;
-            if (!_frameBuffers.TryGetValue(_name, out var selfBuffer)) return;
-
-            ulong executedFrame = selfBuffer.LastExecutedFrameId;
             if (executedFrame < GameConstants.HASH_REPORT_INTERVAL || executedFrame % GameConstants.HASH_REPORT_INTERVAL != 0) return;
             if (executedFrame == _lastHashReportedFrame) return;
             _lastHashReportedFrame = executedFrame;
@@ -602,16 +594,53 @@ namespace FrameSync
             Debug.LogError($"[Client][GameSync] Desync 分歧通知！帧={message.FrameId} 详情:{message.Detail}");
         }
 
-        /// <summary>
-        /// 框架调度核心：委托 FrameSimulation.StepFrame（确定性模拟核心，与回归测试共用同一份代码）。
-        /// 决定"喂哪一帧"——对每个玩家从缓冲取下一帧输入喂给实体 Simulate；
-        /// 实体不感知帧号/缓冲，只消费输入；缺口/离线时输入为 null，由实体自行冻结。
-        /// </summary>
+        private ulong _reportedGapFrameId;
+
+        /// <summary>按全局缓冲逐帧推进，遇到世界帧缺口时等待补齐。</summary>
         private void ApplyFrames()
         {
-            FrameSimulation.StepFrame(_players, _frameBuffers, _items,
-                gapLog: (name, buffer) => Debug.LogWarning(
-                    $"[Client][GameSync] {name} 帧缺口: 需帧{buffer.NextFrameId} 但缓冲最早为{buffer.MinFrameId} (缓冲{buffer.Count}帧)"));
+            int bufferedFrames = _frameBuffer.Count;
+            int steps = bufferedFrames > GameConstants.BUFFER_SIZE
+                ? Math.Min(IntSqrt(bufferedFrames), GameConstants.MAX_CATCHUP)
+                : 1;
+
+            for (int i = 0; i < steps; i++)
+            {
+                if (!_frameBuffer.TryPeekNextFrame(out var inputs)) break;
+
+                // 中途加入的玩家从首次参与世界帧时开始模拟。
+                foreach (var name in inputs.Keys.OrderBy(name => name, StringComparer.Ordinal))
+                    AddPlayer(name);
+                FrameSimulation.StepFrame(_players, inputs, _items);
+                _frameBuffer.ConsumeNextFrame();
+
+                ulong frameId = _frameBuffer.LastExecutedFrameId;
+                TryReportSnapshot(frameId);
+                TryReportHash(frameId);
+            }
+
+            if (_frameBuffer.Count > 0 && _frameBuffer.MinFrameId > _frameBuffer.NextFrameId
+                && _reportedGapFrameId != _frameBuffer.NextFrameId)
+            {
+                _reportedGapFrameId = _frameBuffer.NextFrameId;
+                Debug.LogWarning(
+                    $"[Client][GameSync] 世界帧缺口: 需帧{_reportedGapFrameId}，缓冲最早帧{_frameBuffer.MinFrameId}");
+            }
+        }
+
+        /// <summary>整数开方，追帧预算取平方根的整数部分。</summary>
+        private static int IntSqrt(int n)
+        {
+            if (n <= 1) return n;
+
+            int root = n;
+            int estimate = (root + 1) / 2;
+            while (estimate < root)
+            {
+                root = estimate;
+                estimate = (root + n / root) / 2;
+            }
+            return root;
         }
 
         /// <summary>proto PlayerSync → 框架层 FrameInput（接收端解码：按命令列表映射）</summary>
@@ -655,18 +684,17 @@ namespace FrameSync
         
         void ReceiveMessage(GameSyncMessage message)
         {
-            foreach (var playerSync in message.Players)
-            {
-                // 所有玩家（含本地）统一由服务端帧号写入框架层缓冲
-                if (_frameBuffers.TryGetValue(playerSync.Name, out var buffer))
-                {
-                    buffer.Push(playerSync.FrameId, ToFrameInput(playerSync));
-                }
-            }
-            
-            // 记录服务端最新帧号
-            if (message.Players.Count > 0)
-                _latestServerFrameId = message.FrameId;
+            BufferWorldFrame(message.FrameId, message.Players);
+        }
+
+        private void BufferWorldFrame(ulong frameId, IEnumerable<PlayerSync> players)
+        {
+            var inputs = new Dictionary<string, FrameInput>(StringComparer.Ordinal);
+            foreach (var player in players)
+                inputs.Add(player.Name, ToFrameInput(player));
+
+            _frameBuffer.Push(frameId, inputs);
+            _latestServerFrameId = Math.Max(_latestServerFrameId, frameId);
         }
 
         void ReceiveSnapshotMessage(GameSnapshotMessage message)
@@ -692,7 +720,7 @@ namespace FrameSync
         {
             // 快照去重：重复加入/重连触发服务端重复补发同一份快照时，
             // 跳过后续重复快照，避免重复重建产生多个玩家对象
-            if (_lastAppliedSnapshotFrameId >= snapshot.FrameId)
+            if (_lastAppliedSnapshotFrameId.HasValue && _lastAppliedSnapshotFrameId.Value >= snapshot.FrameId)
             {
                 Debug.LogWarning($"[Client][GameSync] 跳过重复快照 帧={snapshot.FrameId} (已应用{_lastAppliedSnapshotFrameId})");
                 return;
@@ -704,53 +732,21 @@ namespace FrameSync
                 playerEntity.Value.Destroy();
             }
             _players.Clear();
-            _frameBuffers.Clear();
+            _frameBuffer.Reset(snapshot.FrameId);
             _pendingPlayerNames.Clear();
-            _sendSeq = 1;
+            _latestServerFrameId = Math.Max(_latestServerFrameId, snapshot.FrameId);
             _lastSnapshotFrameId = snapshot.FrameId;
             _lastAppliedSnapshotFrameId = snapshot.FrameId;
+            _lastHashReportedFrame = 0;
+            _reportedGapFrameId = 0;
 
             foreach (var playerSS in snapshot.PlayerSSs)
             {
                 AddPlayer(playerSS.Name);
-
-                if (playerSS.Name == _name)
-                {
-                    _latestServerFrameId = playerSS.LastFrameId;
-                    _sendSeq = playerSS.LastFrameId + 1;
-                    Debug.Log($"[Client][GameSync] {playerSS.Name} 快照恢复 帧={playerSS.LastFrameId}");
-                }
-                // 以快照帧号为执行进度起点，从下一帧继续（清空旧缓冲重建）
-                var buffer = _frameBuffers[playerSS.Name];
-                buffer.Clear();
-                buffer.ResetNextFrameId(playerSS.LastFrameId);
                 _players[playerSS.Name].SetSnapshotSync(playerSS);
             }
 
-            // 中途加入：快照不含自己时，以快照帧号为起点创建自己实体（从出生点开始）
-            if (!_players.ContainsKey(_name))
-            {
-                _latestServerFrameId = snapshot.FrameId;
-                AddPlayer(_name);
-                _frameBuffers[_name].ResetNextFrameId(snapshot.FrameId);
-                var self = _players[_name];
-                var selfSync = new PlayerSnapshotSync
-                {
-                    Name = _name,
-                    FrameId = snapshot.FrameId,
-                    LastFrameId = snapshot.FrameId,
-                    Pos = new Vector3D
-                    {
-                        X = self.Position.GetRawX(),
-                        Y = self.Position.GetRawY(),
-                        Z = self.Position.GetRawZ()
-                    }
-                };
-                self.SetSnapshotSync(selfSync);
-                Debug.Log($"[Client][GameSync] 中途加入，以快照帧={snapshot.FrameId} 创建自己实体");
-            }
-
-            // 物品世界从快照全量重建（含携带关系恢复；放在玩家重建之后，确保持有者实体已存在）
+            // 先恢复玩家，再恢复物品的持有关系。
             RebuildItemsFromSnapshot(snapshot);
 
             AlignSendSeqToServerFrame();
@@ -759,23 +755,14 @@ namespace FrameSync
             StartGame();
         }
 
-        /// <summary>
-        /// 处理补发历史帧：灌入各玩家缓冲区并推进权威帧号
-        /// </summary>
+        /// <summary>从补发包还原完整世界帧，复用实时广播的入缓冲入口。</summary>
         private void HandleReplayFrames(GameMessage.GameFrame frames)
         {
-            foreach (var player in frames.Players)
-            {
-                if (!_players.ContainsKey(player.Name)) AddPlayer(player.Name);
-                _frameBuffers[player.Name].Push(player.FrameId, ToFrameInput(player));
-            }
+            foreach (var frame in frames.Players.GroupBy(player => player.FrameId))
+                BufferWorldFrame(frame.Key, frame);
 
-            // 补发帧推进权威帧号，并同步发送序号（避免"发"远落后于"服"）
-            if (frames.FrameId > _latestServerFrameId)
-            {
-                _latestServerFrameId = frames.FrameId;
-                AlignSendSeqToServerFrame();
-            }
+            _latestServerFrameId = Math.Max(_latestServerFrameId, frames.FrameId);
+            AlignSendSeqToServerFrame();
         }
 
         /// <summary>

@@ -257,8 +257,9 @@ namespace UI.View
         {
             if (_labelFrameInfo == null || _labelPlayersInfo == null) return;
 
-            // 帧号 + 哈希（同一行）；服=服务端权威帧号，发=本地发送序号
-            _labelFrameInfo.text = $"帧号: 服{_gameSync.LatestServerFrameId} 发{_gameSync.SendSeq}";
+            // 服为已收到的服务端进度，执行和缓冲按世界帧显示。
+            _labelFrameInfo.text = $"帧号: 服{_gameSync.LatestServerFrameId} 发{_gameSync.SendSeq} "
+                + $"执行{_gameSync.LastExecutedFrameId} 缓冲{_gameSync.BufferedFrameCount}";
             if (_labelWorldHash != null)
                 _labelWorldHash.text = $"哈希: {_gameSync.WorldHash}";
 
@@ -278,20 +279,7 @@ namespace UI.View
             {
                 var entity = kv.Value;
                 var pos = entity.Position;
-                // 帧信息归属框架层缓冲（实体不感知帧号）
-                var buffer = _gameSync.FrameBuffers.TryGetValue(kv.Key, out var b) ? b : null;
-                int bufferCount = buffer?.Count ?? 0;
-                ulong lastFrame = buffer?.LastExecutedFrameId ?? 0;
-
-                // 缓冲区着色标识：绿色正常，黄色追帧中，红色空（卡住）
-                string bufColor = bufferCount switch
-                {
-                    <= 2 => "■",      // 正常
-                    <= 5 => "▲",      // 追帧中
-                    _ => "!"          // 积压严重
-                };
-
-                sb.AppendLine($"{kv.Key}: 帧{lastFrame} {bufColor}缓冲{bufferCount} ({pos.ToVector3():F1})");
+                sb.AppendLine($"{kv.Key}: ({pos.ToVector3():F1})");
             }
 
             // 协作搬运 demo 计分（已送达/目标；物品状态确定性一致，各端显示相同）

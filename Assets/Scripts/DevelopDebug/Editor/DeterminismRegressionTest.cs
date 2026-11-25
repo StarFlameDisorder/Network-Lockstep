@@ -6,6 +6,10 @@ using System.Text;
 using FrameSync;
 using GamePlay;
 using Core;
+using GameMessage;
+using LobbyMessage;
+using Network.Server;
+using SyncMessage;
 using UnityEditor;
 using UnityEngine;
 
@@ -14,7 +18,7 @@ namespace DevelopDebug
     /// <summary>
     /// 确定性回归测试：
     /// 1. 脚本化场景——双人冲突裁决/送达/放到地上的确定性语义
-    /// 2. fuzz 随机场景——多 seed 随机玩家/物品布局 + 随机指令（含空帧/null 缺口碑）/多帧
+    /// 2. fuzz 随机场景——多 seed 随机玩家/物品布局 + 随机指令（含空命令与未参与帧）/多帧
     /// 3. 历史位置基准 + 哈希契约——保留旧基准护栏，并独立验证新算法与字段覆盖
     /// 4. 变异自检（单独菜单）——注入已知分歧，验证测试确实能抓到（防"永远通过"）
     /// 每个场景都在两个独立模拟世界间逐帧断言：全状态位一致 + 世界哈希一致（与线上 Desync 同一实现）。
@@ -95,7 +99,7 @@ namespace DevelopDebug
         private class World
         {
             public readonly Dictionary<string, PlayerEntity> Players = new();
-            public readonly Dictionary<string, FrameBuffer> Buffers = new();
+            public readonly FrameBuffer Buffer = new();
             public readonly List<ItemEntity> Items = new();
         }
 
@@ -118,8 +122,6 @@ namespace DevelopDebug
                 w.Players.Add("Alice", new PlayerEntity("Alice", FixedPointVector3.FromFloat(0f, 1.2f, -1f), FrameSpace, Speed));
                 w.Players.Add("Bob", new PlayerEntity("Bob", FixedPointVector3.FromFloat(0.5f, 1.2f, -0.8f), FrameSpace, Speed));
             }
-            w.Buffers.Add("Alice", new FrameBuffer());
-            w.Buffers.Add("Bob", new FrameBuffer());
             for (int i = 0; i < CargoConfig.ItemSpawnPos.Length; i++)
                 w.Items.Add(new ItemEntity(i, CargoConfig.ItemSpawnPos[i]));
             return w;
@@ -148,7 +150,6 @@ namespace DevelopDebug
             {
                 string name = "P" + i;
                 w.Players.Add(name, new PlayerEntity(name, FixedPointVector3.FromFloat(xs[i], 1.2f, zs[i]), FrameSpace, Speed));
-                w.Buffers.Add(name, new FrameBuffer());
             }
             for (int i = 0; i < itemCount; i++)
             {
@@ -159,22 +160,20 @@ namespace DevelopDebug
             return w;
         }
 
-        /// <summary>
-        /// 推送一帧输入到缓冲并推进世界（与生产路径完全一致）：
-        /// 1. 按帧号 Push 进各玩家 FrameBuffer（null = 缺口/离线 → 不推送 → TryPopNextFrame 返回 null → 实体冻结）
-        /// 2. 调用 FrameSimulation.StepFrame（GameSync.ApplyFrames 委托的同一份生产代码）
-        /// </summary>
-        private static void PushAndStep(World w, ulong frameId, IReadOnlyDictionary<string, FrameInput> inputs)
+        /// <summary>写入一个完整世界帧，并用生产的模拟入口执行。</summary>
+        private static void PushAndStep(World world, ulong frameId, IReadOnlyDictionary<string, FrameInput> inputs)
         {
-            if (inputs != null)
-            {
-                foreach (var kv in inputs)
-                {
-                    if (kv.Value == null) continue; // 缺口/离线：本帧无输入
-                    w.Buffers[kv.Key].Push(frameId, kv.Value);
-                }
-            }
-            FrameSimulation.StepFrame(w.Players, w.Buffers, w.Items);
+            world.Buffer.Push(frameId, inputs);
+            TryStep(world);
+        }
+
+        private static bool TryStep(World world)
+        {
+            if (!world.Buffer.TryPeekNextFrame(out var inputs)) return false;
+
+            FrameSimulation.StepFrame(world.Players, inputs, world.Items);
+            world.Buffer.ConsumeNextFrame();
+            return true;
         }
 
         /// <summary>
@@ -205,17 +204,8 @@ namespace DevelopDebug
                 if (ia.Owner != ib.Owner) return $"物品{i} 持有者不一致";
                 if (ia.DeliverCount != ib.DeliverCount) return $"物品{i} 送达数不一致";
             }
-            // 帧缓冲进度一致（消费是否正确推进）
-            if (a.Buffers.Count != b.Buffers.Count) return "缓冲数不一致";
-            foreach (var kv in a.Buffers)
-            {
-                if (!b.Buffers.TryGetValue(kv.Key, out var ob)) return $"缺缓冲 {kv.Key}";
-                var ba = kv.Value;
-                var bb = ob;
-                if (ba.Count != bb.Count) return $"玩家 {kv.Key} 缓冲帧数不一致 {ba.Count} vs {bb.Count}";
-                if (ba.NextFrameId != bb.NextFrameId) return $"玩家 {kv.Key} 缓冲NextFrameId不一致 {ba.NextFrameId} vs {bb.NextFrameId}";
-                if (ba.LastExecutedFrameId != bb.LastExecutedFrameId) return $"玩家 {kv.Key} 缓冲LastExecutedFrameId不一致 {ba.LastExecutedFrameId} vs {bb.LastExecutedFrameId}";
-            }
+            if (a.Buffer.Count != b.Buffer.Count) return "世界帧缓冲数量不一致";
+            if (a.Buffer.LastExecutedFrameId != b.Buffer.LastExecutedFrameId) return "世界帧执行进度不一致";
             return null;
         }
 
@@ -272,7 +262,7 @@ namespace DevelopDebug
 
         /// <summary>
         /// 预生成 fuzz 指令序列（只依赖 seed，不依赖世界状态 → 两世界收到同一份输入）：
-        /// 10% null(缺口冻结) / 20% 空命令 / 55% 随机方向移动 / 10% 交互 / 5% 移动+交互同帧。
+        /// 10% null（玩家未参与，原地冻结） / 20% 空命令 / 55% 随机方向移动 / 10% 交互 / 5% 移动+交互同帧。
         /// </summary>
         private static IReadOnlyDictionary<string, FrameInput>[] GenerateFuzzInputs(int seed, int playerCount, int frames)
         {
@@ -285,7 +275,7 @@ namespace DevelopDebug
                 {
                     string name = "P" + i;
                     int roll = rng.Next(100);
-                    if (roll < 10) dict[name] = null;                       // 缺口/离线：冻结
+                    if (roll < 10) dict[name] = null;                       // 玩家未参与，原地冻结
                     else if (roll < 30) dict[name] = new FrameInput();       // 空命令
                     else if (roll < 85) dict[name] = Move(rng.Next(3) - 1, rng.Next(3) - 1);
                     else if (roll < 95) dict[name] = Interact();
@@ -370,6 +360,113 @@ namespace DevelopDebug
                 return $"FAIL 终态: Alice 移动异常 x={aliceX}";
 
             return "PASS（冲突裁决/送达/放下语义）";
+        }
+
+        /// <summary>验证缺帧冻结、补齐追帧、去重，以及不同消费批次的同帧结果。</summary>
+        private static string RunCatchupScenario()
+        {
+            var normal = CreateScriptedWorld();
+            var catchup = CreateScriptedWorld(reversePlayerOrder: true);
+            var hashes = new Dictionary<ulong, uint>();
+            var emptyInputs = new Dictionary<string, FrameInput>();
+            for (ulong frameId = 1; frameId <= SCRIPTED_FRAMES; frameId++)
+            {
+                var inputs = frameId == 3 ? emptyInputs : InputsForFrame((int)frameId);
+                PushAndStep(normal, frameId, inputs);
+                hashes.Add(frameId, WorldStateHash.Compute(normal.Players, normal.Items));
+
+                if (frameId != 1)
+                    catchup.Buffer.Push(frameId, inputs);
+            }
+
+            if (TryStep(catchup) || catchup.Buffer.LastExecutedFrameId != 0 || catchup.Buffer.Count != SCRIPTED_FRAMES - 1)
+                return "FAIL 缺失帧未补齐时推进了模拟";
+
+            catchup.Buffer.Push(1, InputsForFrame(1));
+            catchup.Buffer.Push(1, emptyInputs);
+            if (!catchup.Buffer.TryPeekNextFrame(out _)
+                || catchup.Buffer.LastExecutedFrameId != 0 || catchup.Buffer.Count != SCRIPTED_FRAMES)
+                return "FAIL 读取世界帧时改变了缓冲或执行进度";
+
+            const ulong batchSize = 3;
+            for (ulong firstFrame = 1; firstFrame <= SCRIPTED_FRAMES; firstFrame += batchSize)
+            {
+                ulong lastFrame = Math.Min(firstFrame + batchSize - 1, (ulong)SCRIPTED_FRAMES);
+                for (ulong expectedFrameId = firstFrame; expectedFrameId <= lastFrame; expectedFrameId++)
+                {
+                    if (!TryStep(catchup)) return $"FAIL 无法执行已补齐的帧{expectedFrameId}";
+
+                    ulong frameId = catchup.Buffer.LastExecutedFrameId;
+                    uint hash = WorldStateHash.Compute(catchup.Players, catchup.Items);
+                    if (frameId != expectedFrameId || hash != hashes[expectedFrameId])
+                        return $"FAIL 追帧结果分歧：期望帧{expectedFrameId}，实际帧{frameId}，哈希{hash:X8}";
+                }
+            }
+
+            catchup.Buffer.Push(1, InputsForFrame(1));
+            string diff = CompareState(normal, catchup);
+            if (diff != null) return $"FAIL {diff}";
+
+            return "PASS（世界帧补齐、去重和追帧同帧哈希）";
+        }
+
+        /// <summary>重连补帧结束后，等待首条输入的客户端仍应收到连续世界帧。</summary>
+        private static string RunReconnectBroadcastScenario()
+        {
+            const uint host = 1, originalClient = 2, reconnectedClient = 3;
+            const string hostName = "Alice", guestName = "Bob";
+            var room = new RoomManager();
+            var received = new List<ServerMessage>();
+            room.OnSendKcp += (clientId, bytes) =>
+            {
+                if (clientId == reconnectedClient)
+                    received.Add(ServerMessage.Parser.ParseFrom(bytes));
+            };
+
+            Join(host, hostName);
+            Join(originalClient, guestName);
+            room.HandleLobbySync(host, new LobbySyncRequest
+            {
+                StartRoom = new PlayerStartRoomRequest { Name = hostName }
+            });
+            QueueInput(host);
+            QueueInput(originalClient);
+            room.Tick(0.05f);
+            room.ReceiveSnapshot(host, new GameSnapshotMessage { Snapshot = new GameSnapshot { FrameId = 1 } });
+
+            room.HandleClientDisconnection(originalClient);
+            QueueInput(host);
+            room.Tick(0.05f);
+            Join(reconnectedClient, guestName);
+
+            // 重连者尚未发送输入，主机继续生成一个世界帧。
+            QueueInput(host);
+            room.Tick(0.05f);
+            if (room.ServerFrameId != 3)
+                return $"FAIL 等待重连者输入期间，服务端未推进到帧3，实际={room.ServerFrameId}";
+            if (received.Count != 3
+                || received[0].GameSnapshotMessage?.Snapshot?.FrameId != 1
+                || received[1].GameSnapshotMessage?.Frames?.Players.SingleOrDefault()?.FrameId != 2)
+                return $"FAIL 重连者应按序收到快照帧1、补发帧2、实时帧3，实际包数={received.Count}";
+
+            var liveFrame = received[2].GameSyncMessage;
+            if (liveFrame?.FrameId != 3 || liveFrame.Players.SingleOrDefault()?.Name != hostName)
+                return "FAIL 等待重连者输入期间，实时帧应仅含主机输入";
+
+            return "PASS（补发结束后实时帧连续，重连者首条输入到达前照常收帧）";
+
+            void Join(uint clientId, string name)
+            {
+                room.HandleLobbySync(clientId, new LobbySyncRequest
+                {
+                    JoinRoom = new PlayerJoinRoomRequest { Name = name }
+                });
+            }
+
+            void QueueInput(uint clientId)
+            {
+                room.ReceiveGameSync(clientId, new GameSyncMessage { Players = { new PlayerSync() } });
+            }
         }
 
         /// <summary>fuzz 随机场景：两独立世界跑同一随机输入序列，逐帧断言一致</summary>
@@ -551,6 +648,16 @@ namespace DevelopDebug
             string hashContract = RunHashContractScenario();
             if (hashContract.StartsWith("PASS")) pass++;
             sb.AppendLine($"[哈希契约] {hashContract}");
+
+            total++;
+            string catchup = RunCatchupScenario();
+            if (catchup.StartsWith("PASS")) pass++;
+            sb.AppendLine($"[世界帧追帧] {catchup}");
+
+            total++;
+            string reconnect = RunReconnectBroadcastScenario();
+            if (reconnect.StartsWith("PASS")) pass++;
+            sb.AppendLine($"[重连世界帧] {reconnect}");
 
             return $"{(pass == total ? "PASS" : "FAIL")} 汇总 {pass}/{total} 通过\n" + sb;
         }

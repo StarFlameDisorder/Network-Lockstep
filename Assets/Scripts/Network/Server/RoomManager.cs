@@ -25,10 +25,8 @@ namespace Network.Server
 
         public Queue<PlayerSync> InputQueue = new();           // 待广播的帧输入队列（每帧消费一个）
         public int InputQueueCount => InputQueue.Count;
-        public Dictionary<ulong, PlayerSync> Frames = new();  // 历史帧缓存（服务端帧号→帧数据，重连补帧用）
-        public Queue<ulong> CurrentFrameIds = new();           // 当前已发送帧序号队列
-        public ulong PreSnapshotId;                             // 上次快照中的帧 ID（服务端帧号）
-        public bool Joining;                                    // 重连/中途加入恢复中：不参与 Lockstep 帧等待，收到首个输入后置 false
+        public bool Joining;                                    // 恢复期间不参与帧等待，收到首个输入后结束
+        public bool AwaitingSnapshot;                           // 等待可完整补帧的恢复点
     }
 
     /// <summary>
@@ -38,7 +36,7 @@ namespace Network.Server
     /// 线程模型（2026-08-02 重构）：
     /// - 所有方法均由主线程调用（GameServer.Update → Tick，网络事件经 Dispatcher 主线程派发）
     /// - 不再使用 System.Timers.Timer 后台线程，消除字典并发竞态
-    /// - 断线重连复用原 PlayerSession（保留 Frames 历史帧缓存），不再重建清空
+    /// - 断线重连复用玩家会话，历史帧由房间统一保留。
     /// </summary>
     public class RoomManager
     {
@@ -51,6 +49,7 @@ namespace Network.Server
 
         // 游戏状态
         private GameSnapshot _gameSnapshot;
+        private readonly Queue<GameSyncMessage> _frameHistory = new();
         private bool _isRunning;
         private ulong _serverFrameId;                     // 服务端全局帧号（统一分配）
         private ulong _sendIndex;
@@ -170,10 +169,9 @@ namespace Network.Server
             PlayerSession player;
             if (isReconnect)
             {
-                // 断线重连：复用原会话，保留 Frames/PreSnapshotId 历史帧缓存，仅更新网络身份
+                // 断线重连复用原会话，更新网络身份。
                 player = _players[playerId];
                 player.ClientId = clientId;
-                player.Online = true;
                 player.InputQueue.Clear(); // 清空断线前的过期输入
             }
             else
@@ -186,10 +184,12 @@ namespace Network.Server
                 };
                 _players[playerId] = player;
             }
+            player.Online = true;
             player.ActiveTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
             // 游戏运行中加入（重连/中途加入）：恢复期间不参与 Lockstep 帧等待，避免卡住全房间
             player.Joining = _isRunning;
+            player.AwaitingSnapshot = _isRunning;
 
             _playerByClient[clientId] = playerId;
 
@@ -215,7 +215,7 @@ namespace Network.Server
             // 游戏运行中：断线重连 或 中途加入 → 补发快照和历史帧
             if (_isRunning)
             {
-                SendReconnectData(clientId, player);
+                SendReconnectData();
             }
         }
 
@@ -248,6 +248,8 @@ namespace Network.Server
         private void StartRoom(string name)
         {
             _isRunning = true;
+            _gameSnapshot = null;
+            _frameHistory.Clear();
             _serverFrameId = 0;
             _sendIndex = 0;
 
@@ -270,12 +272,15 @@ namespace Network.Server
         {
             _isRunning = false;
             _gameSnapshot = null;
+            _frameHistory.Clear();
             _serverFrameId = 0;
             _sendIndex = 0;
 
             foreach (var p in _players.Values)
             {
                 p.InputQueue.Clear();
+                p.Joining = false;
+                p.AwaitingSnapshot = false;
             }
 
             // 广播房间结束，客户端据此重置游戏状态
@@ -298,10 +303,12 @@ namespace Network.Server
         {
             if (!_playerByClient.TryGetValue(clientId, out uint playerId)) return;
             var player = _players[playerId];
+            if (player.AwaitingSnapshot) return;
 
             if (message.Players.Count > 0)
             {
                 var sync = message.Players[0]; // 每个客户端只发送自己的操作
+                sync.Name = player.Name;
                 player.LastFrameId = sync.FrameId; // 记录客户端发送序号（调试用）
 
                 // 首个输入到达：加入中状态结束，正式参与帧同步
@@ -333,25 +340,14 @@ namespace Network.Server
                 return;
             }
 
+            // 较慢客户端上报的快照不能覆盖已经保存的较新恢复点。
+            if (_gameSnapshot != null && snapshot.FrameId <= _gameSnapshot.FrameId) return;
             _gameSnapshot = snapshot;
 
             Debug.Log($"[Server][RoomManager] 收到快照 clientId={clientId} 玩家数={snapshot.PlayerSSs.Count} 帧={snapshot.FrameId}");
 
-            foreach (var ss in snapshot.PlayerSSs)
-            {
-                uint playerId = GetPlayerIdByName(ss.Name);
-                if (playerId == 0) continue;
-
-                var player = _players[playerId];
-                player.PreSnapshotId = ss.FrameId;
-
-                // 清理已确认的历史帧
-                while (player.CurrentFrameIds.TryPeek(out ulong frameId))
-                {
-                    if (!player.Frames.ContainsKey(frameId) || frameId > ss.FrameId) break;
-                    player.Frames.Remove(player.CurrentFrameIds.Dequeue());
-                }
-            }
+            if (_players.Values.Any(player => player.Online && player.AwaitingSnapshot))
+                SendReconnectData();
         }
 
         public void ReceiveHeartBeat(uint clientId, HeartBeat message)
@@ -530,24 +526,21 @@ namespace Network.Server
 
                 log += $" {sync.Name}:{sync.Commands.Count}cmd";
                 gameSync.Players.Add(sync);
-
-                // 缓存历史帧（服务端帧号为Key，用于断线重连补发；重连复用会话，缓存不清空）
-                player.Frames[_serverFrameId] = sync;
-                player.CurrentFrameIds.Enqueue(_serverFrameId);
-
-                // 帧缓存上限保护，超出淘汰最旧帧
-                while (player.CurrentFrameIds.Count > GameConstants.MAX_CACHED_FRAMES)
-                {
-                    player.Frames.Remove(player.CurrentFrameIds.Dequeue());
-                }
             }
+
+            // 保存完整广播，补发时保留原帧的参与玩家和命令。
+            _frameHistory.Enqueue(gameSync);
+            if (_frameHistory.Count > GameConstants.MAX_CACHED_FRAMES)
+                _frameHistory.Dequeue();
 
             // Debug.Log($"[Server][RoomManager] {log}");
 
             byte[] data = syncMessage.ToByteArray();
-            foreach (var player in activePlayers)
+            // 补发结束后立即接续实时帧。首条输入到达前仍可收帧。
+            foreach (var player in onlinePlayers)
             {
-                OnSendKcp?.Invoke(player.ClientId, data);
+                if (!player.AwaitingSnapshot)
+                    OnSendKcp?.Invoke(player.ClientId, data);
             }
         }
 
@@ -555,17 +548,21 @@ namespace Network.Server
 
         #region 辅助方法
 
-        private void SendReconnectData(uint clientId, PlayerSession player)
+        private void SendReconnectData()
         {
             if (_gameSnapshot == null)
             {
-                Debug.LogWarning($"[Server][RoomManager] 重连/中途加入时无快照可发 clientId={clientId}");
                 return;
             }
 
-            // 1. 权威快照广播给所有在线客户端（快照漂移根治 2026-08-03）：
-            //    重连玩家 + 在线玩家全部从同一快照点重置，消除"不同时间点恢复导致位置漂移"。
-            //    （LastFrameId 取快照中该玩家的执行帧，客户端据此恢复 _sendSeq）
+            ulong resumeFrom = _gameSnapshot.FrameId + 1;
+            if (_frameHistory.TryPeek(out var oldest) && oldest.FrameId > resumeFrom)
+            {
+                Debug.LogWarning($"[Server][RoomManager] 世界帧{resumeFrom}已超出补帧缓存，最早保留{oldest.FrameId}");
+                return;
+            }
+
+            // 所有在线客户端从同一个世界帧恢复，再执行该帧之后的历史帧。
             var snapMsg = new ServerMessage
             {
                 GameSnapshotMessage = new GameSnapshotMessage
@@ -585,9 +582,8 @@ namespace Network.Server
                     FrameId = ss.FrameId,
                     Pos = ss.Pos,
                     Velocity = ss.Velocity,
-                    // 每个玩家以自己的执行帧为恢复点（LastFrameId=ss.FrameId），
-                    // 补发起点取所有玩家恢复点的最小值（见下方），保证覆盖每个玩家的恢复范围
-                    LastFrameId = ss.FrameId
+                    // 玩家记录与世界快照使用同一恢复点。
+                    LastFrameId = _gameSnapshot.FrameId
                 };
 
                 snapMsg.GameSnapshotMessage.Snapshot.PlayerSSs.Add(ps);
@@ -601,66 +597,35 @@ namespace Network.Server
 
             BroadcastKcp(snapMsg.ToByteArray());
 
-            // 补发起点：所有玩家恢复点的最小值 + 1（必须从玩家实际断点开始，
-            // 否则像"快照帧=539 但某玩家执行帧=302"时，从540起会把 303..539 全部跳过造成帧缺口）
-            ulong resumeFrom = _gameSnapshot.FrameId + 1;
-            foreach (var ss in _gameSnapshot.PlayerSSs)
-            {
-                if (ss.FrameId + 1 < resumeFrom) resumeFrom = ss.FrameId + 1;
-            }
-
-            // 防御：补发起点超出帧缓存窗口时补发会不完整，属异常场景，打日志便于定位
-            if (resumeFrom < _serverFrameId - GameConstants.MAX_CACHED_FRAMES)
-            {
-                Debug.LogWarning($"[Server][RoomManager] 快照帧={_gameSnapshot.FrameId} 落后当前帧={_serverFrameId} 超过缓存窗口，补发可能不完整");
-            }
-
-            // 2. 补发历史帧 [resumeFrom, 当前帧]（按服务端帧号整帧补发，分包广播给所有客户端；
-            //    离线/停滞玩家的缺失帧会自然跳过，客户端侧用"跳帧容错"冻结跳过）
-            const int MAX_FRAMES_PER_PACKET = 10;
+            // 沿用补发包的玩家输入列表，同一个世界帧的所有输入放在同一个包。
+            const int maxInputsPerPacket = 10;
+            var replay = new GameFrame { FrameId = _serverFrameId };
             var framesMsg = new ServerMessage
             {
-                GameSnapshotMessage = new GameSnapshotMessage
-                {
-                    Frames = new GameFrame()
-                }
+                GameSnapshotMessage = new GameSnapshotMessage { Frames = replay }
             };
-            framesMsg.GameSnapshotMessage.Frames.FrameId = _serverFrameId;
-
-            // 各玩家自己的补发起点（快照执行帧+1）：只补发其恢复点之后的帧，
-            // 避免恢复点之前的旧帧灌入客户端缓冲（造成"缓冲炸了"的假象）
-            var resumeByPlayer = new Dictionary<string, ulong>();
-            foreach (var ss in _gameSnapshot.PlayerSSs)
-                resumeByPlayer[ss.Name] = ss.FrameId + 1;
-
-            int frameCount = 0;
-            for (ulong frameId = resumeFrom; frameId <= _serverFrameId; frameId++)
+            foreach (var frame in _frameHistory)
             {
-                foreach (var p in _players.Values)
-                {
-                    if (!p.Frames.TryGetValue(frameId, out var sync)) continue;
+                if (frame.FrameId < resumeFrom) continue;
 
-                    // 该帧早于该玩家的恢复点则跳过（快照中无此玩家的中途加入者默认从快照帧+1 起）
-                    if (!resumeByPlayer.TryGetValue(sync.Name, out ulong playerResume))
-                        playerResume = _gameSnapshot.FrameId + 1;
-                    if (frameId < playerResume) continue;
-
-                    framesMsg.GameSnapshotMessage.Frames.Players.Add(sync);
-                    frameCount++;
-                }
-
-                if (frameCount >= MAX_FRAMES_PER_PACKET)
+                replay.Players.AddRange(frame.Players);
+                if (replay.Players.Count >= maxInputsPerPacket)
                 {
                     BroadcastKcp(framesMsg.ToByteArray());
-                    framesMsg.GameSnapshotMessage.Frames.Players.Clear();
-                    frameCount = 0;
+                    replay.Players.Clear();
                 }
             }
 
-            if (frameCount > 0)
+            if (replay.Players.Count > 0)
                 BroadcastKcp(framesMsg.ToByteArray());
 
-            Debug.Log($"[Server][RoomManager] 补发重连数据（广播全客户端） clientId={clientId} 快照帧={_gameSnapshot.FrameId} 补帧至={_serverFrameId}");
+            foreach (var player in _players.Values)
+            {
+                if (player.Online)
+                    player.AwaitingSnapshot = false;
+            }
+
+            Debug.Log($"[Server][RoomManager] 已向在线客户端补发世界帧，快照帧={_gameSnapshot.FrameId}，补帧至={_serverFrameId}");
         }
 
         /// <summary>向所有在线客户端广播（KCP）</summary>

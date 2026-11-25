@@ -65,6 +65,9 @@ namespace UI.View
         private const float REFRESH_INTERVAL = 0.3f;
         private float _refreshTimer;
 
+        // 虚拟玩家使用独立项目路径，避免多个客户端共用同一昵称记录。
+        private static string PlayerNamePreferenceKey => "Network.ClientDebugPanel.PlayerName." + Application.dataPath;
+
         private void OnEnable()
         {
             var uiDoc = GetComponent<UIDocument>();
@@ -93,6 +96,8 @@ namespace UI.View
 
             // ─── 大厅区 ───
             _fieldName = root.Q<TextField>("field-name");
+            if (_fieldName != null)
+                _fieldName.SetValueWithoutNotify(PlayerPrefs.GetString(PlayerNamePreferenceKey, _fieldName.value));
             _btnJoinRoom = root.Q<Button>("btn-join");
             _btnLeaveRoom = root.Q<Button>("btn-leave");
             _btnStartRoom = root.Q<Button>("btn-start");
@@ -381,7 +386,11 @@ namespace UI.View
                     JoinRoom = new PlayerJoinRoomRequest { Name = name }
                 }
             };
-            nm.TcpSendMessage(msg.ToByteArray());
+            if (nm.TcpSendMessage(msg.ToByteArray()) && !string.IsNullOrWhiteSpace(name))
+            {
+                PlayerPrefs.SetString(PlayerNamePreferenceKey, name);
+                PlayerPrefs.Save();
+            }
 
             // 经 Global 服务定位器获取（替代静态 Instance 单例）
             if (Global.TryGet(out GameSync gameSync))

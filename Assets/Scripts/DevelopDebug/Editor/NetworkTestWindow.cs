@@ -45,6 +45,7 @@ namespace DevelopDebug
             {
                 EditorGUILayout.LabelField(input.LocalSummary);
                 EditorGUILayout.LabelField(input.PeerSummary);
+                EditorGUILayout.LabelField(input.HashSummary, EditorStyles.wordWrappedLabel);
                 if (!string.IsNullOrEmpty(input.Result))
                     EditorGUILayout.LabelField(input.Result, EditorStyles.wordWrappedLabel);
             }
@@ -58,7 +59,7 @@ namespace DevelopDebug
             bool running = FindAnyObjectByType<NetworkStartupTest>() != null;
             using (new EditorGUI.DisabledScope(!ready || running))
                 if (GUILayout.Button(running ? "本端检查运行中" : "检查本端帧推进")) NetworkStartupTest.Run();
-            EditorGUILayout.HelpBox("预设移动只检查操作序列完成；帧推进只检查本端。结果见 Console，均不验证跨端位置、同帧哈希或重连。", MessageType.None);
+            EditorGUILayout.HelpBox("预设移动检查操作序列及双端同帧哈希；帧推进只检查本端。结果见 Console，不验证位置预期或重连。", MessageType.None);
         }
     }
 }

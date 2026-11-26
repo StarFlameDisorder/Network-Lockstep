@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace DevelopDebug
 {
-    /// <summary>双编辑器预设移动驱动。通过正式输入接口执行移动、反向和停止。</summary>
+    /// <summary>双编辑器预设移动驱动。通过正式输入接口执行操作，并比较完整世界帧的哈希。</summary>
     public sealed class NetworkInputTest : MonoBehaviour
     {
         [Serializable] private sealed class Request { public string run, host, client; public bool cancelled; }
@@ -23,6 +23,9 @@ namespace DevelopDebug
             public long heartbeat;
             public bool ready;
             public ulong frame;
+            public ulong doneFrame, checkedStart, checkedEnd;
+            public bool hashVerified;
+            public List<FrameHashSample> hashes = new();
         }
         private GameCore _core;
         private string _role, _session, _seenRun;
@@ -32,6 +35,8 @@ namespace DevelopDebug
         private ulong _stageStartFrame;
         private ulong _previousFrame;
         private bool _requestPending;
+        private const int MaxHashSamples = 4096;
+        private string _captureError, _peerSession;
         private readonly List<PlayerController> _disabled = new();
         private string Folder
         {
@@ -57,6 +62,10 @@ namespace DevelopDebug
             : $"另一端：{_peer.phase ?? "待命"}，执行帧={_peer.frame}，{(Fresh(_peer) ? "记录有效" : "记录过期")}";
         /// <summary>本端最近一次结束说明。</summary>
         public string Result => _own.error;
+        /// <summary>哈希采集数量及已完成比较的区间。</summary>
+        public string HashSummary => _own.hashVerified
+            ? $"哈希通过：{_own.checkedStart}～{_own.checkedEnd}，共 {_own.checkedEnd - _own.checkedStart + 1} 帧"
+            : $"哈希采集：本端 {_own.hashes.Count} 帧，另一端 {_peer?.hashes?.Count ?? 0} 帧";
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
@@ -137,15 +146,22 @@ namespace DevelopDebug
                 {
                     _seenRun = request.run;
                     _requestPending = false;
-                    if ((_role == "Host" ? request.host : request.client) == _session && Ready()) Begin(request.run);
+                    if ((_role == "Host" ? request.host : request.client) == _session && Ready())
+                        Begin(request.run, _role == "Host" ? request.client : request.host);
                 }
                 var peer = Read<Record>(_role == "Host" ? "Client" : "Host");
                 _peer = peer;
                 if (Active)
                 {
-                    if (Time.realtimeSinceStartupAsDouble > _deadline) Finish(false, "阶段超时：" + _own.phase);
-                    else if (peer != null && peer.run == _own.run && peer.phase == "FAIL") Finish(false, "另一端失败：" + peer.error);
-                    else if (peer != null && peer.run == _own.run && Fresh(peer)) Step(peer);
+                    if (!Ready()) Finish(false, "连接、游戏或双人世界不再满足运行条件。");
+                    else if (_captureError != null) Finish(false, _captureError);
+                    else if (Time.realtimeSinceStartupAsDouble > _deadline) Finish(false, "阶段超时：" + _own.phase);
+                    else if (peer != null && peer.run == _own.run && peer.session == _peerSession)
+                    {
+                        if (peer.phase == "FAIL") Finish(false, "另一端失败：" + peer.error);
+                        else if (peer.phase == "CANCELLED") CancelLocal();
+                        else if (Fresh(peer)) Step(peer);
+                    }
                 }
                 _own.ready = !Active && Ready();
                 _own.frame = _core.GameSync.LastExecutedFrameId;
@@ -154,14 +170,35 @@ namespace DevelopDebug
             }
             catch (Exception e) { if (Active) Finish(false, e.ToString()); else Debug.LogError("[Client][NetworkInputTest] " + e); }
         }
-        private void Begin(string run)
+        private void Begin(string run, string peerSession)
         {
             _own = new Record { session = _session, run = run };
+            _peerSession = peerSession;
+            _captureError = null;
             _previousFrame = _core.GameSync.LastExecutedFrameId;
             foreach (var controller in FindObjectsByType<PlayerController>())
                 if (controller.enabled) { controller.enabled = false; _disabled.Add(controller); }
-            Move(_role == "Host" ? Vector3.right : Vector3.forward);
-            Enter("Move");
+            _core.GameSync.WorldFrameExecuted += CaptureHash;
+            Move(Vector3.zero);
+            Enter("Prepare");
+        }
+
+        /// <summary>逐帧回调只记录内存；文件交换由轮询驱动，不影响世界帧执行顺序。</summary>
+        private void CaptureHash(ulong frame, uint hash)
+        {
+            if (_captureError != null) return;
+            var samples = _own.hashes;
+            if (samples.Count >= MaxHashSamples)
+            {
+                _captureError = $"哈希采集超过 {MaxHashSamples} 帧上限，测试中止。";
+                return;
+            }
+            if (samples.Count > 0 && frame != samples[samples.Count - 1].frame + 1)
+            {
+                _captureError = $"哈希采集帧不连续：上一帧={samples[samples.Count - 1].frame}，当前帧={frame}。";
+                return;
+            }
+            samples.Add(new FrameHashSample { frame = frame, hash = hash });
         }
 
         /// <summary>按本端已执行世界帧推进操作阶段；命令的实际生效帧由正式网络链路决定。</summary>
@@ -182,6 +219,12 @@ namespace DevelopDebug
             ulong elapsed = frame - _stageStartFrame;
             switch (_own.phase)
             {
+                case "Prepare":
+                    // 两端均已开始逐帧采集后才注入移动，确保比较区间覆盖完整操作序列。
+                    if (_own.hashes.Count == 0 || peer.hashes == null || peer.hashes.Count == 0) return;
+                    Move(_role == "Host" ? Vector3.right : Vector3.forward);
+                    Enter("Move");
+                    break;
                 case "Move":
                     if (elapsed < 60) return;
                     Move(_role == "Host" ? Vector3.left : Vector3.back);
@@ -194,11 +237,26 @@ namespace DevelopDebug
                     break;
                 case "Stop":
                     if (elapsed < 30) return;
+                    _own.doneFrame = frame;
                     Enter("Done");
                     break;
                 case "Done":
-                    if (peer.phase == "Done" || peer.phase == "PASS")
-                        Finish(true, "两端预设移动序列执行完成；尚未校验位置与同帧哈希。");
+                    if (peer.doneFrame == 0 || peer.hashes == null || peer.hashes.Count == 0) return;
+                    _own.checkedStart = Math.Max(_own.hashes[0].frame, peer.hashes[0].frame);
+                    _own.checkedEnd = Math.Max(_own.doneFrame, peer.doneFrame);
+                    var result = FrameHashComparison.Compare(_own.checkedStart, _own.checkedEnd,
+                        _own.hashes, peer.hashes, out string detail);
+                    if (result == FrameHashComparisonResult.Waiting) return;
+                    if (result != FrameHashComparisonResult.Equal) { Finish(false, detail); return; }
+                    _own.hashVerified = true;
+                    _own.error = detail;
+                    _core.GameSync.WorldFrameExecuted -= CaptureHash;
+                    Enter("Verified");
+                    break;
+                case "Verified":
+                    // 保持手动输入禁用，直到双方都确认同一区间，避免一端提前结束影响另一端采集。
+                    if (peer.hashVerified && peer.checkedStart == _own.checkedStart && peer.checkedEnd == _own.checkedEnd)
+                        Finish(true, "两端预设移动完成；" + _own.error + "未验证位置预期与重连。");
                     break;
             }
         }
@@ -224,6 +282,7 @@ namespace DevelopDebug
         {
             if (_core != null)
             {
+                _core.GameSync.WorldFrameExecuted -= CaptureHash;
                 Move(Vector3.zero);
             }
             foreach (var controller in _disabled) if (controller != null) controller.enabled = true;
@@ -247,6 +306,9 @@ namespace DevelopDebug
             // 另一进程替换记录时路径可能短暂不可用；缺失记录由后续轮询和阶段超时处理。
             catch (FileNotFoundException) { return null; }
             catch (DirectoryNotFoundException) { return null; }
+            // 文件共享或锁冲突可能随另一进程结束操作而解除，留给下一次轮询重试。
+            catch (IOException e) when ((e.HResult & 0xFFFF) == 32 || (e.HResult & 0xFFFF) == 33)
+            { return null; }
         }
         private void Write<T>(string name, T value)
         {

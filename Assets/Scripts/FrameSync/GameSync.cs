@@ -59,6 +59,11 @@ namespace FrameSync
         /// <summary>世界哈希值（玩家+物品位置 XOR，用于一致性校验。静止时不变）</summary>
         public string WorldHash => WorldStateHash.Compute(_players, _items).ToString("X8");
 
+#if UNITY_EDITOR
+        /// <summary>完整世界帧执行后的观察事件；参数为实际执行帧号及该帧世界哈希。</summary>
+        public event Action<ulong, uint> WorldFrameExecuted;
+#endif
+
         #endregion
         
         // Update 累加器（替代协程 TimerHandle）
@@ -615,6 +620,10 @@ namespace FrameSync
                 _frameBuffer.ConsumeNextFrame();
 
                 ulong frameId = _frameBuffer.LastExecutedFrameId;
+#if UNITY_EDITOR
+                if (WorldFrameExecuted != null)
+                    WorldFrameExecuted.Invoke(frameId, WorldStateHash.Compute(_players, _items));
+#endif
                 TryReportSnapshot(frameId);
                 TryReportHash(frameId);
             }

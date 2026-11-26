@@ -66,6 +66,7 @@ namespace Network.Server
             ReceiveAsync();
         }
 
+        /// <summary>停止接收并释放会话；允许在未启动或已停止时重复调用。</summary>
         public void Stop()
         {
             _isRunning = false;
@@ -86,7 +87,7 @@ namespace Network.Server
                 _convToKcp?.Clear();
                 _convToKcp = null;
             }
-            _udpClient.Close();
+            _udpClient?.Close();
             _udpClient = null;
         }
         

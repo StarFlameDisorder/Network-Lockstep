@@ -446,9 +446,7 @@ namespace Network.Server
         }
 
         /// <summary>
-        /// 输入队列积压诊断（节流 1s）：客户端发送速率高于服务端消费速率（tick 漂移）时，
-        /// InputQueue 无上限增长 → 输入等待时间线性增加 → 操作延迟逐渐加大。
-        /// 此日志用于确认该根因（长期运行延迟变大的来源）。
+        /// 输入队列深度诊断；超过提示阈值不代表持续增长，需结合后续队列深度和世界帧进度判断。
         /// </summary>
         private void CheckInputQueueBacklog()
         {
@@ -456,7 +454,9 @@ namespace Network.Server
             {
                 if (player.InputQueue.Count > GameConstants.INPUT_QUEUE_WARN_THRESHOLD)
                 {
-                    Debug.LogWarning($"[Server][RoomManager] 输入队列积压 {player.Name}={player.InputQueue.Count}条（阈值{GameConstants.INPUT_QUEUE_WARN_THRESHOLD}）——疑似客户端 tick 率高于服务端帧率，操作延迟将逐渐加大");
+                    Debug.LogWarning($"[Server][RoomManager] 输入队列偏深 {player.Name}={player.InputQueue.Count}条"
+                        + $"（提示阈值{GameConstants.INPUT_QUEUE_WARN_THRESHOLD}，客户端在途输入上限{GameConstants.MAX_INPUT_PIPELINE}）；"
+                        + $"世界帧={_serverFrameId}。请观察队列是否持续增长或世界帧停滞。");
                 }
             }
         }

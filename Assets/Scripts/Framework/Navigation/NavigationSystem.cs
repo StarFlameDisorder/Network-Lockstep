@@ -15,10 +15,8 @@ namespace Framework.Navigation
         public Vector2Int MapSize {get; private set;}
         public FixedPoint[] TierRadii {get; private set;}
 
-        private AStarNavigation _navigation;
-        private NavGrid _navGrid;
-        
-        public NavGrid NavGrid => _navGrid;
+        public AStarNavigation Navigation { get; private set; }
+        public NavGrid NavGrid { get; private set; }
         
         #endregion
         
@@ -30,8 +28,8 @@ namespace Framework.Navigation
         {
             MapSize = size;
             TierRadii = tierRadii;
-            _navGrid = new NavGrid(size, cellSize, origin);
-            _navigation = new AStarNavigation(_navGrid);
+            NavGrid = new NavGrid(size, cellSize, origin);
+            Navigation = new AStarNavigation(NavGrid);
             Bake();
         }
 
@@ -40,14 +38,14 @@ namespace Framework.Navigation
         /// </summary>
         public void Bake()
         {
-            _navGrid.Clear();
+            NavGrid.Clear();
             ObstacleAuthoringBase[] authorings = GameObject.FindObjectsByType<ObstacleAuthoringBase>();
             foreach (ObstacleAuthoringBase authoring in authorings)
             {
-                _navGrid.SetObstacle(authoring.GetObstacle());
+                NavGrid.SetObstacle(authoring.GetObstacle());
             }
 
-            PathStatus status =_navigation.FindPath(new Vector2Int(1, 1), new Vector2Int(18, 18),
+            PathStatus status =Navigation.FindPath(new Vector2Int(1, 1), new Vector2Int(18, 18),
                 out List<Vector2Int> paths);
             StringBuilder sb=new StringBuilder();
             for (int i = 0; i < paths.Count; i++)

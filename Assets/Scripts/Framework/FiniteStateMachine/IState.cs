@@ -9,6 +9,9 @@ namespace Framework.FiniteStateMachine
     /// <typeparam name="TNumber">时间增量的数值类型</typeparam>
     public interface IState<TEnum,TNumber> where TEnum : struct,Enum
     {
+        /// <summary>
+        /// 状态标识
+        /// </summary>
         TEnum State { get; }
 
         void OnEnter();

@@ -1,11 +1,18 @@
+using UnityEngine;
+
 namespace Core
 {
     /// <summary>
     /// 全局游戏常量（代码内可调参数统一入口）。
     /// 服务端网络设置（端口/帧率/心跳超时等资产可编辑项）另见 ServerConfig（ScriptableObject）。
     /// </summary>
-    public class GameConstants
+    public static class GameConstants
     {
+        static GameConstants()
+        {
+            FixedDeltaTime=FixedPoint.FromFloat(Time.fixedDeltaTime);
+        }
+        
         public const bool VERBOSE_INFO = true;
 
         // ── 帧同步 ──
@@ -43,5 +50,8 @@ namespace Core
         public const int MAX_CACHED_FRAMES = 600;
         /// <summary>KcpServer 待发缓存上限（conv 会话未创建时暂存消息）</summary>
         public const int MAX_PENDING_SENDS = 64;
+        
+        //游戏
+        public static readonly FixedPoint FixedDeltaTime;
     }
 }

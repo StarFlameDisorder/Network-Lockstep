@@ -81,16 +81,31 @@ namespace Framework.Navigation
                 Origin.Y,
                 Origin.Z + CellSize * FixedPoint.FromInt(pos.y));
         }
+        
+        /// <summary>返回格子角点的世界坐标，使用指定的世界高度。</summary>
+        public FixedPointVector3 CellToWorld(Vector2Int pos,FixedPoint y)
+        {
+            return new FixedPointVector3(
+                Origin.X + CellSize * FixedPoint.FromInt(pos.x),
+                y,
+                Origin.Z + CellSize * FixedPoint.FromInt(pos.y));
+        }
 
         /// <summary>
         /// 网格坐标转世界坐标，返回格子的中心
         /// </summary>
         public FixedPointVector3 CellToWorldCenter(Vector2Int pos)
         {
+            return CellToWorldCenter(pos, Origin.Y);
+        }
+
+        /// <summary>返回格子中心的世界坐标，使用指定的世界高度。</summary>
+        public FixedPointVector3 CellToWorldCenter(Vector2Int pos, FixedPoint y)
+        {
             FixedPoint half = CellSize / FixedPoint.FromInt(2);
             return new FixedPointVector3(
                 Origin.X + CellSize * FixedPoint.FromInt(pos.x) + half,
-                Origin.Y,
+                y,
                 Origin.Z + CellSize * FixedPoint.FromInt(pos.y) + half);
         }
 

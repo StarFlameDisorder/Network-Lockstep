@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Core;
-using GamePlay;
+using GamePlay.Units.Base;
 
 namespace FrameSync
 {

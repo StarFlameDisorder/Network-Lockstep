@@ -4,7 +4,7 @@ using System.Linq;
 using Core;
 using Framework;
 using GameMessage;
-using GamePlay;
+using GamePlay.Units.Base;
 using LobbyMessage;
 using Network;
 using Network.Client;

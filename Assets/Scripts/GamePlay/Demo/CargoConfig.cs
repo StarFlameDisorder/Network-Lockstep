@@ -1,6 +1,6 @@
 using Core;
 
-namespace GamePlay
+namespace GamePlay.Units.Base
 {
     /// <summary>
     /// 协作搬运 demo 世界配置（确定性常量，各端一致）。

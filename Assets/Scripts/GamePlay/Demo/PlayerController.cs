@@ -5,7 +5,7 @@ using Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace GamePlay
+namespace GamePlay.Units.Base
 {
     /// <summary>
     /// 输入层：原始输入 → 语义命令（EnqueueCommand）。

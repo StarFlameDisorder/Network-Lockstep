@@ -1,6 +1,6 @@
 using FrameSync;
 using Framework;
-using GamePlay;
+using GamePlay.Units.Base;
 using UnityEngine;
 
 namespace UI.View

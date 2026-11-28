@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using Core;
 using FrameSync;
-using GamePlay;
+using GamePlay.Units.Base;
 using Network.Client;
 using Unity.Multiplayer.PlayMode;
 using UnityEditor;

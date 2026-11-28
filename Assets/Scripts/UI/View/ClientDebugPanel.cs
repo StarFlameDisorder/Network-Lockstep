@@ -2,7 +2,7 @@ using System;
 using System.Text;
 using Framework;
 using FrameSync;
-using GamePlay;
+using GamePlay.Units.Base;
 using Google.Protobuf;
 using LobbyMessage;
 using Network.Client;

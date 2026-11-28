@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityMath;
 using Object = UnityEngine.Object;
 
-namespace GamePlay
+namespace GamePlay.Units.Base
 {
     /// <summary>
     /// 玩家纯逻辑实体（与 Unity GameObject 解耦，可独立测试）。

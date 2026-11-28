@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace GamePlay
+namespace GamePlay.Units.Base
 {
     /// <summary>
     /// 物品表现层：从 ItemEntity 读取逻辑位置，同步到 Unity Transform。

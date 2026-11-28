@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using FrameSync;
-using GamePlay;
+using GamePlay.Units.Base;
 using Core;
 using GameMessage;
 using LobbyMessage;

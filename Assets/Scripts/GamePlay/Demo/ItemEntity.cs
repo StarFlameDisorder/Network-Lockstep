@@ -4,7 +4,7 @@ using UnityMath;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace GamePlay
+namespace GamePlay.Units.Base
 {
     /// <summary>
     /// 物品纯逻辑实体（协作搬运 demo）：出生点/位置/持有者/送达次数。

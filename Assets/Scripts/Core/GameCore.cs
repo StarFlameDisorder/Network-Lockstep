@@ -2,6 +2,8 @@ using Framework;
 using Framework.TimerSystem;
 using FrameSync;
 using Framework.Navigation;
+using GamePlay.Input;
+using GamePlay.Units;
 using Network.Client;
 using Network.Server;
 using UnityEngine;
@@ -74,6 +76,10 @@ namespace Core
                 GameSync.InjectPrefab(_playerPrefab);
                 GameSync.PostInit();
             }
+
+            var units = SystemMgr.RegisterSystem<UnitManagementSystem>();
+            var input = SystemMgr.RegisterSystem<PlayerInputSystem>();
+            input.CommandSubmitted += units.DispatchPlayerCommand;
         }
         
         /// <summary>

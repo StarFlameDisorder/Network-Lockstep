@@ -1,7 +1,8 @@
 using System;
-using System.Collections.Generic;
 using Core;
+using Framework;
 using Framework.FiniteStateMachine;
+using FrameSync;
 
 namespace GamePlay.Units.Base
 {
@@ -9,21 +10,48 @@ namespace GamePlay.Units.Base
     public class UnitEntity
     {
         public int Id { get; }
-        
+        public int PlayerId {get; private set;}
+
         public FixedPointVector3 Position { get; private set; }
         
         public MovementModule MovementModule { get; }
         
         public StateMachine<UnitStateType, FixedPoint> StateMachine { get; }
 
-        public UnitEntity(int id, FixedPointVector3 position)
+        private readonly UnitManagementSystem _unitManagement;
+
+        #region 创建与移除
+
+        public UnitEntity(FixedPointVector3 position, int playerId)
         {
-            Id = id;
+            _unitManagement = Global.Get<UnitManagementSystem>()
+                ?? throw new InvalidOperationException("创建单位前需要注册 UnitManagementSystem。");
+            PlayerId = playerId;
             Position = position;
             MovementModule = new(this);
             StateMachine = new UnitStateMachine(this);
-            UnitInputController.Instance.OnClickMouse += SetTarget;
+            Id = _unitManagement.TryRegister(this);
+            if (Id < 0)
+                throw new InvalidOperationException("单位注册失败。");
         }
+
+        /// <summary>从创建时的单位管理器移除本单位，可重复调用。</summary>
+        public void Remove() => _unitManagement.TryRemove(Id);
+
+        #endregion
+
+        #region 单位指令
+
+        /// <summary>执行单位支持的玩家命令。</summary>
+        public void ExecuteCommand(InputCommand command)
+        {
+            if (command.Type == CommandType.MoveTo)
+                SetTarget(command.MoveToTarget);
+        }
+
+        #endregion
+
+        #region 移动与模拟
 
         public void SetTarget(FixedPointVector3 target)
         {
@@ -41,5 +69,7 @@ namespace GamePlay.Units.Base
         {
             Position = position;
         }
+
+        #endregion
     }
 }

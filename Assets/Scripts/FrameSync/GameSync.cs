@@ -32,7 +32,7 @@ namespace FrameSync
     /// </summary>
     public class GameSync : SubSystemBase
     {
-        public override SubSystemPriority Priority => SubSystemPriority.GamePlay;
+        public override SubSystemPriority Priority => SubSystemPriority.GameSync;
         private GameClient _gameClient;
 
         private static int _gameFrameRate = GameConstants.GAME_FRAME_RATE;

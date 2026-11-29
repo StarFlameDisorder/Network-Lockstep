@@ -9,9 +9,10 @@ namespace Framework
         GameServer = -200000,
         GameClient = -190000,
         TimerManager = -120,
-        DataProxyManager = -100,
-        NavigationSystem = -99,
-        GamePlay = -90,
-
+        DataProxyManager = -110,
+        NavigationSystem = -100,
+        GameSync = -90,
+        GameInputManager=-85,//输入处理
+        UnitManager = -80,//单位管理
     }
 }

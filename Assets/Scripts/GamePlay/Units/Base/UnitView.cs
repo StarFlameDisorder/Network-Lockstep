@@ -1,4 +1,3 @@
-using System;
 using Core;
 using UnityEngine;
 
@@ -8,17 +7,40 @@ namespace GamePlay.Units.Base
     public class UnitView : MonoBehaviour
     {
         private UnitEntity _entity;
+        private bool _hasLog;
 
-        private void Awake()
+        #region 初始化
+
+        public void Init(int playerId)
         {
-            _entity = new UnitEntity(1,FixedPointVector3.FromVector3(transform.position));
+            if (_entity != null) return;
+            // TODO: 将单位的初始属性改为读取配置数据。
+
+            _entity = new UnitEntity(FixedPointVector3.FromVector3(transform.position),playerId);
+            gameObject.name +=$" {playerId} : {_entity.Id}";
         }
 
-        private void FixedUpdate()
+        #endregion
+
+        #region Unity 生命周期
+
+        private void LateUpdate()
         {
-            _entity.Update(GameConstants.FixedDeltaTime);
+            if (_entity == null && !_hasLog)
+            {
+                Debug.LogError("[Client][UnitView] 单位未初始化", this);
+                _hasLog = true;
+                return;
+            }
             if (_entity != null)
                 transform.position = _entity.Position.ToVector3();
         }
+
+        private void OnDestroy()
+        {
+            _entity?.Remove();
+        }
+
+        #endregion
     }
 }

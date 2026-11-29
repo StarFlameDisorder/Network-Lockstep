@@ -153,6 +153,35 @@ namespace Framework.Navigation
             }
         }
 
+        /// <summary>标记与世界包围盒在 XZ 平面上有正面积重叠的格子。</summary>
+        /// <remarks>忽略超出地图的部分。仅接触格边或格角时，不计入覆盖。</remarks>
+        public void SetObstacle(FixedPointVector3 min, FixedPointVector3 max)
+        {
+            if (min.GetRawX() >= max.GetRawX() || min.GetRawZ() >= max.GetRawZ())
+                return;
+
+            var (minX, endX) = GetCoveredRange(min.GetRawX(), max.GetRawX(), Origin.GetRawX(), Size.x);
+            var (minZ, endZ) = GetCoveredRange(min.GetRawZ(), max.GetRawZ(), Origin.GetRawZ(), Size.y);
+            for (int z = minZ; z < endZ; z++)
+            {
+                for (int x = minX; x < endX; x++)
+                {
+                    _cells[x, z] = OBSTACLE;
+                }
+            }
+        }
+
+        private (int Start, int End) GetCoveredRange(int min, int max, int origin, int cellCount)
+        {
+            long cellSize = CellSize.GetRawValue();
+            long span = cellSize * cellCount;
+            long start = Math.Clamp((long)min - origin, 0L, span);
+            long end = Math.Clamp((long)max - origin, 0L, span);
+
+            // 裁剪后的偏移量非负，起点向下取整，开区间终点向上取整。
+            return ((int)(start / cellSize), (int)((end + cellSize - 1) / cellSize));
+        }
+
         public void RemoveObstacle(Vector2Int pos)
         {
             if (Contains(pos))

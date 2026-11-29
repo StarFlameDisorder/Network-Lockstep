@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using Core;
 using UnityEngine;
 
 namespace Framework.Navigation
@@ -9,35 +9,24 @@ namespace Framework.Navigation
     [RequireComponent(typeof(BoxCollider))]
     public class ObstacleAuthoring:ObstacleAuthoringBase
     {
-        /// <summary>获取碰撞体世界包围盒在 XZ 平面覆盖的格子，按 Z、X 升序返回。</summary>
+        /// <summary>尝试获取碰撞体在 XZ 平面上的定点世界包围盒。</summary>
         /// <remarks>
-        /// 格边长为一米，整数坐标代表格中心，仅接触格边界不计入覆盖。
-        /// 非轴对齐碰撞体按包围盒保守覆盖；未启用或未激活的碰撞体返回空列表。
+        /// 非轴对齐碰撞体按世界轴对齐包围盒保守覆盖。未启用或未激活的碰撞体返回 <c>false</c>。
         /// </remarks>
-        public override List<Vector2Int> GetObstacle()
+        public override bool TryGetWorldBounds(out FixedPointVector3 min, out FixedPointVector3 max)
         {
-            var cells = new List<Vector2Int>();
+            min = default;
+            max = default;
             BoxCollider box = GetComponent<BoxCollider>();
             if (box == null || !box.enabled || !box.gameObject.activeInHierarchy)
-                return cells;
+                return false;
 
             Bounds bounds = box.bounds;
-            if (bounds.size.x <= 0f || bounds.size.z <= 0f)
-                return cells;
-
-            // 将格中心坐标平移半格后取整，最大边界使用开区间以排除仅接触的邻格。
-            int minX = Mathf.FloorToInt(bounds.min.x + 0.5f);
-            int minZ = Mathf.FloorToInt(bounds.min.z + 0.5f);
-            int maxXExclusive = Mathf.CeilToInt(bounds.max.x + 0.5f);
-            int maxZExclusive = Mathf.CeilToInt(bounds.max.z + 0.5f);
-
-            for (int z = minZ; z < maxZExclusive; z++)
-            {
-                for (int x = minX; x < maxXExclusive; x++)
-                    cells.Add(new Vector2Int(x, z));
-            }
-
-            return cells;
+            Vector3 worldMin = bounds.min;
+            Vector3 worldMax = bounds.max;
+            min = FixedPointVector3.FromFloat(worldMin.x, 0f, worldMin.z);
+            max = FixedPointVector3.FromFloat(worldMax.x, 0f, worldMax.z);
+            return min.GetRawX() < max.GetRawX() && min.GetRawZ() < max.GetRawZ();
         }
     }
 }

@@ -1,11 +1,11 @@
-using System.Collections.Generic;
+using Core;
 using UnityEngine;
 
 namespace Framework.Navigation
 {
     public abstract class ObstacleAuthoringBase:MonoBehaviour
     {
-        /// <summary>获取障碍覆盖的一米方格，坐标为格中心的世界 X/Z 整数值。</summary>
-        public abstract List<Vector2Int> GetObstacle();
+        /// <summary>尝试获取静态障碍在 XZ 平面上的定点世界包围盒。</summary>
+        public abstract bool TryGetWorldBounds(out FixedPointVector3 min, out FixedPointVector3 max);
     }
 }

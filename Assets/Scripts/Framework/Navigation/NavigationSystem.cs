@@ -42,7 +42,8 @@ namespace Framework.Navigation
             ObstacleAuthoringBase[] authorings = GameObject.FindObjectsByType<ObstacleAuthoringBase>();
             foreach (ObstacleAuthoringBase authoring in authorings)
             {
-                NavGrid.SetObstacle(authoring.GetObstacle());
+                if (authoring.TryGetWorldBounds(out var min, out var max))
+                    NavGrid.SetObstacle(min, max);
             }
 
             PathStatus status =Navigation.FindPath(new Vector2Int(1, 1), new Vector2Int(18, 18),

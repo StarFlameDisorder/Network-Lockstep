@@ -1,7 +1,9 @@
 using System;
 using System.Text;
+using Core;
 using Framework;
 using FrameSync;
+using GamePlay.Demo;
 using GamePlay.Units.Base;
 using Google.Protobuf;
 using LobbyMessage;
@@ -145,6 +147,7 @@ namespace UI.View
 
         private GameClient _gameClient;
         private GameSync _gameSync;
+        private CargoDemoSceneManager _cargoDemo;
 
         private void Start()
         {
@@ -158,6 +161,7 @@ namespace UI.View
                 Debug.LogError("[Client][ClientDebugPanel] 获取GameSync子系统错误");
                 return;
             }
+            _cargoDemo = GameCore.Instance.CargoDemo;
 
             // 断线事件：提示手动重连（D7 双通道一致性，任一通道失效即触发）
             _gameClient.OnConnectionLost += () =>
@@ -237,30 +241,30 @@ namespace UI.View
 
         private void RefreshRoomInfo()
         {
+            if (_gameSync == null) return;
+
+            var status = _gameSync.GetStatus();
             if (_labelRoom != null)
-                _labelRoom.text = $"状态: {_gameSync.GetStatus()}  房主: {_gameSync.OwnerName}";
+                _labelRoom.text = $"状态: {status}  房主: {_gameSync.OwnerName}";
 
             if (_labelPlayers != null)
             {
-                var players = _gameSync.Players;
-                if (players.Count > 0)
+                var participants = _gameSync.ParticipantNames;
+                if (participants.Count > 0)
                 {
-                    _labelPlayers.text = $"玩家({players.Count}): {string.Join(", ", players.Keys)}";
+                    string label = status == GameStatus.NotStarted ? "待加入" : "玩家";
+                    _labelPlayers.text = $"{label}({participants.Count}): {string.Join(", ", participants)}";
                 }
                 else
                 {
-                    var pending = _gameSync.PendingPlayerNames;
-                    if (pending.Count > 0)
-                        _labelPlayers.text = $"待加入({pending.Count}): {string.Join(", ", pending)}";
-                    else
-                        _labelPlayers.text = "玩家: -";
+                    _labelPlayers.text = "玩家: -";
                 }
             }
         }
 
         private void RefreshGameInfo()
         {
-            if (_labelFrameInfo == null || _labelPlayersInfo == null) return;
+            if (_gameSync == null || _labelFrameInfo == null || _labelPlayersInfo == null) return;
 
             // 服为已收到的服务端进度，执行和缓冲按世界帧显示。
             _labelFrameInfo.text = $"帧号: 服{_gameSync.LatestServerFrameId} 发{_gameSync.SendSeq} "
@@ -269,8 +273,8 @@ namespace UI.View
                 _labelWorldHash.text = $"哈希: {_gameSync.WorldHash}";
 
             // 玩家详细信息
-            var players = _gameSync.Players;
-            if (players.Count == 0)
+            var players = _cargoDemo?.Players;
+            if (players == null || players.Count == 0)
             {
                 var status = _gameSync.GetStatus();
                 _labelPlayersInfo.text = status == GameStatus.Started
@@ -288,10 +292,9 @@ namespace UI.View
             }
 
             // 协作搬运 demo 计分（已送达/目标；物品状态确定性一致，各端显示相同）
-            var items = _gameSync.Items;
-            if (items.Count > 0)
+            if (_cargoDemo.Items.Count > 0)
             {
-                int delivered = _gameSync.DeliveredTotal;
+                int delivered = _cargoDemo.DeliveredTotal;
                 bool done = delivered >= CargoConfig.DeliverTarget;
                 sb.AppendLine($"搬运: 已送达 {delivered}/{CargoConfig.DeliverTarget}{(done ? " 完成!" : "")}");
             }

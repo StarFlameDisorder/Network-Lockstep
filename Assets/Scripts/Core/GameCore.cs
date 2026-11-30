@@ -1,7 +1,7 @@
 using Framework;
 using Framework.TimerSystem;
 using FrameSync;
-using Framework.Navigation;
+using GamePlay.Demo;
 using GamePlay.Input;
 using GamePlay.Units;
 using Network.Client;
@@ -22,6 +22,7 @@ namespace Core
         public TimerManager TimerMgr { get; private set; }
         public GameServer GameServer { get; private set; }
         public GameClient GameClient { get; private set; }
+        public CargoDemoSceneManager CargoDemo { get; private set; }
         public GameSync GameSync { get; private set; }
         
         #endregion
@@ -73,8 +74,8 @@ namespace Core
             {
                 // 帧同步主控
                 GameSync = SystemMgr.RegisterSystem<GameSync>();
-                GameSync.InjectPrefab(_playerPrefab);
-                GameSync.PostInit();
+                CargoDemo = new CargoDemoSceneManager(_playerPrefab);
+                GameSync.PostInit(CargoDemo);
             }
 
             var units = SystemMgr.RegisterSystem<UnitManagementSystem>();

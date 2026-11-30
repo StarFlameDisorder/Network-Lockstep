@@ -123,9 +123,15 @@ namespace DevelopDebug
             var test = FindAnyObjectByType<NetworkInputTest>();
             return Application.isPlaying && test != null && (test.Active || test._requestPending);
         }
-        private bool Ready() => _core != null && _core.GameSync.GetStatus() == GameStatus.Started
-            && _core.GameClient.State == GameClient.ConnectionState.Connected
-            && _core.GameSync.Players.Count == 2 && _core.GameSync.Players.ContainsKey("Host") && _core.GameSync.Players.ContainsKey("Client");
+        private bool Ready()
+        {
+            if (_core == null || _core.GameSync.GetStatus() != GameStatus.Started
+                || _core.GameClient.State != GameClient.ConnectionState.Connected)
+                return false;
+
+            var participants = _core.GameSync.ParticipantNames;
+            return participants.Count == 2 && participants.Contains("Host") && participants.Contains("Client");
+        }
         private static bool Fresh(Record record) => Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - record.heartbeat) < 5000;
 
         private void Update()

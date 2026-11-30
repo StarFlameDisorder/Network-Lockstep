@@ -563,37 +563,17 @@ namespace Network.Server
             }
 
             // 所有在线客户端从同一个世界帧恢复，再执行该帧之后的历史帧。
+            var snapshot = _gameSnapshot.Clone();
+            foreach (var playerSnapshot in snapshot.PlayerSSs)
+            {
+                // 玩家记录与世界快照使用同一恢复点。
+                playerSnapshot.LastFrameId = snapshot.FrameId;
+            }
+
             var snapMsg = new ServerMessage
             {
-                GameSnapshotMessage = new GameSnapshotMessage
-                {
-                    Snapshot = new GameSnapshot
-                    {
-                        FrameId = _gameSnapshot.FrameId,
-                    }
-                }
+                GameSnapshotMessage = new GameSnapshotMessage { Snapshot = snapshot }
             };
-
-            foreach (var ss in _gameSnapshot.PlayerSSs)
-            {
-                var ps = new PlayerSnapshotSync
-                {
-                    Name = ss.Name,
-                    FrameId = ss.FrameId,
-                    Pos = ss.Pos,
-                    Velocity = ss.Velocity,
-                    // 玩家记录与世界快照使用同一恢复点。
-                    LastFrameId = _gameSnapshot.FrameId
-                };
-
-                snapMsg.GameSnapshotMessage.Snapshot.PlayerSSs.Add(ps);
-            }
-
-            // 物品快照一并广播（协作搬运 demo：重连/中途加入后客户端需按物品快照重建世界）
-            foreach (var ss in _gameSnapshot.ItemSSs)
-            {
-                snapMsg.GameSnapshotMessage.Snapshot.ItemSSs.Add(ss);
-            }
 
             BroadcastKcp(snapMsg.ToByteArray());
 

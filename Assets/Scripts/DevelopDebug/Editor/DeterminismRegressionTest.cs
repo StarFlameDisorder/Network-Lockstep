@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using FrameSync;
+using GamePlay.Demo;
 using GamePlay.Units.Base;
 using Core;
 using GameMessage;
@@ -33,7 +34,7 @@ namespace DevelopDebug
         /// <summary>逐帧哈希明细输出开关（默认关；失败时自动输出分歧帧 + 该帧输入）</summary>
         private const bool VERBOSE = true;
 
-        /// <summary>逻辑帧间隔/速度（与 GameSync 一致，保证模拟参数真实）</summary>
+        /// <summary>逻辑帧间隔/速度（与搬运场景一致，保证模拟参数真实）</summary>
         private static readonly FixedPoint FrameSpace = FixedPoint.FromFloat(1f / 30f);
         private static readonly FixedPoint Speed = FixedPoint.FromFloat(10f);
 
@@ -171,7 +172,7 @@ namespace DevelopDebug
         {
             if (!world.Buffer.TryPeekNextFrame(out var inputs)) return false;
 
-            FrameSimulation.StepFrame(world.Players, inputs, world.Items);
+            CargoDemoSceneManager.SimulateFrame(world.Players, inputs, world.Items);
             world.Buffer.ConsumeNextFrame();
             return true;
         }
@@ -323,8 +324,8 @@ namespace DevelopDebug
                     return $"FAIL 帧{f}: 双世界状态不一致 - {diff}\n该帧输入: {DescribeInputs(inputs)}";
 
                 // 断言2：世界哈希一致（与线上 Desync 比对同一实现）
-                uint h1 = WorldStateHash.Compute(w1.Players, w1.Items);
-                uint h2 = WorldStateHash.Compute(w2.Players, w2.Items);
+                uint h1 = CargoWorldHash.Compute(w1.Players, w1.Items);
+                uint h2 = CargoWorldHash.Compute(w2.Players, w2.Items);
                 if (h1 != h2)
                     return $"FAIL 帧{f}: 双世界哈希不一致 w1={h1:X8} w2={h2:X8}\n该帧输入: {DescribeInputs(inputs)}";
 
@@ -373,7 +374,7 @@ namespace DevelopDebug
             {
                 var inputs = frameId == 3 ? emptyInputs : InputsForFrame((int)frameId);
                 PushAndStep(normal, frameId, inputs);
-                hashes.Add(frameId, WorldStateHash.Compute(normal.Players, normal.Items));
+                hashes.Add(frameId, CargoWorldHash.Compute(normal.Players, normal.Items));
 
                 if (frameId != 1)
                     catchup.Buffer.Push(frameId, inputs);
@@ -397,7 +398,7 @@ namespace DevelopDebug
                     if (!TryStep(catchup)) return $"FAIL 无法执行已补齐的帧{expectedFrameId}";
 
                     ulong frameId = catchup.Buffer.LastExecutedFrameId;
-                    uint hash = WorldStateHash.Compute(catchup.Players, catchup.Items);
+                    uint hash = CargoWorldHash.Compute(catchup.Players, catchup.Items);
                     if (frameId != expectedFrameId || hash != hashes[expectedFrameId])
                         return $"FAIL 追帧结果分歧：期望帧{expectedFrameId}，实际帧{frameId}，哈希{hash:X8}";
                 }
@@ -432,7 +433,13 @@ namespace DevelopDebug
             QueueInput(host);
             QueueInput(originalClient);
             room.Tick(0.05f);
-            room.ReceiveSnapshot(host, new GameSnapshotMessage { Snapshot = new GameSnapshot { FrameId = 1 } });
+            var saved = new GameSnapshot
+            {
+                FrameId = 1,
+                PlayerSSs = { new PlayerSnapshotSync { Name = hostName, FrameId = 1 } },
+                ObjectSSs = { new ObjectSnapshotSync { ObjectId = 7 } }
+            };
+            room.ReceiveSnapshot(host, new GameSnapshotMessage { Snapshot = saved });
 
             room.HandleClientDisconnection(originalClient);
             QueueInput(host);
@@ -448,6 +455,12 @@ namespace DevelopDebug
                 || received[0].GameSnapshotMessage?.Snapshot?.FrameId != 1
                 || received[1].GameSnapshotMessage?.Frames?.Players.SingleOrDefault()?.FrameId != 2)
                 return $"FAIL 重连者应按序收到快照帧1、补发帧2、实时帧3，实际包数={received.Count}";
+
+            var restored = received[0].GameSnapshotMessage.Snapshot;
+            if (restored.ObjectSSs.SingleOrDefault()?.ObjectId != 7
+                || restored.PlayerSSs.SingleOrDefault()?.LastFrameId != 1
+                || saved.PlayerSSs[0].LastFrameId != 0)
+                return "FAIL 快照转发应保留玩法数据，仅在广播副本中对齐玩家恢复帧";
 
             var liveFrame = received[2].GameSyncMessage;
             if (liveFrame?.FrameId != 3 || liveFrame.Players.SingleOrDefault()?.Name != hostName)
@@ -487,13 +500,13 @@ namespace DevelopDebug
                 if (diff != null)
                     return $"FAIL 帧{f}: {diff}\n该帧输入: {DescribeInputs(inputs)}";
 
-                uint h1 = WorldStateHash.Compute(w1.Players, w1.Items);
-                uint h2 = WorldStateHash.Compute(w2.Players, w2.Items);
+                uint h1 = CargoWorldHash.Compute(w1.Players, w1.Items);
+                uint h2 = CargoWorldHash.Compute(w2.Players, w2.Items);
                 if (h1 != h2)
                     return $"FAIL 帧{f}: 哈希不一致 w1={h1:X8} w2={h2:X8}\n该帧输入: {DescribeInputs(inputs)}";
             }
 
-            finalHash = WorldStateHash.Compute(w1.Players, w1.Items);
+            finalHash = CargoWorldHash.Compute(w1.Players, w1.Items);
             return $"PASS 终态哈希={finalHash:X8}";
         }
 
@@ -545,10 +558,10 @@ namespace DevelopDebug
         /// </summary>
         private static string RunHashContractScenario()
         {
-            uint empty = WorldStateHash.Compute(new Dictionary<string, PlayerEntity>(), new List<ItemEntity>());
+            uint empty = CargoWorldHash.Compute(new Dictionary<string, PlayerEntity>(), new List<ItemEntity>());
             if (empty != 0xA3D4934Eu) return $"FAIL 空世界已知向量 实际={empty:X8}";
             var baseline = CreateHashWorld();
-            uint expected = WorldStateHash.Compute(baseline.Players, baseline.Items);
+            uint expected = CargoWorldHash.Compute(baseline.Players, baseline.Items);
             if (expected != 0xD9526E3Bu) return $"FAIL 非空世界已知向量 实际={expected:X8}";
 
             var originalCulture = CultureInfo.CurrentCulture;
@@ -558,7 +571,7 @@ namespace DevelopDebug
                 {
                     CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
                     var reversed = CreateHashWorld(reverse: true);
-                    if (WorldStateHash.Compute(reversed.Players, reversed.Items) != expected)
+                    if (CargoWorldHash.Compute(reversed.Players, reversed.Items) != expected)
                         return $"FAIL 插入顺序/文化影响哈希 culture={culture}";
                 }
             }
@@ -568,7 +581,7 @@ namespace DevelopDebug
             {
                 var changed = CreateHashWorld();
                 mutate(changed);
-                return WorldStateHash.Compute(changed.Players, changed.Items) == expected
+                return CargoWorldHash.Compute(changed.Players, changed.Items) == expected
                     ? $"FAIL 未检出哈希差异：{label}" : null;
             }
 
@@ -692,8 +705,8 @@ namespace DevelopDebug
                 if (diff != null)
                     return $"PASS 变异在帧{f}被全状态比较检测到: {diff}";
 
-                uint h1 = WorldStateHash.Compute(w1.Players, w1.Items);
-                uint h2 = WorldStateHash.Compute(w2.Players, w2.Items);
+                uint h1 = CargoWorldHash.Compute(w1.Players, w1.Items);
+                uint h2 = CargoWorldHash.Compute(w2.Players, w2.Items);
                 if (h1 != h2)
                     return $"PASS 变异在帧{f}被哈希比对检测到: w1={h1:X8} w2={h2:X8}";
             }

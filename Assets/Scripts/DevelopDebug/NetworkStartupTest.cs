@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Linq;
 using Core;
 using FrameSync;
 using Network.Client;
@@ -8,7 +9,7 @@ using UnityEngine;
 namespace DevelopDebug
 {
     /// <summary>
-    /// 手动触发当前客户端的启动冒烟测试，检查双人世界和持续帧推进。
+    /// 手动触发当前客户端的启动冒烟测试，检查双人房间名单和持续帧推进。
     /// 本端通过不代表另一端通过，也不验证重连或跨端哈希一致性。
     /// </summary>
     public sealed class NetworkStartupTest : MonoBehaviour
@@ -58,10 +59,10 @@ namespace DevelopDebug
                 return;
             }
             var sync = _core.GameSync;
-            if (sync.Players.Count != 2 || !sync.Players.ContainsKey("Host")
-                || !sync.Players.ContainsKey("Client"))
+            var participants = sync.ParticipantNames;
+            if (participants.Count != 2 || !participants.Contains("Host") || !participants.Contains("Client"))
             {
-                Finish(false, "世界必须包含且仅包含 Host 和 Client。");
+                Finish(false, "房间名单必须包含且仅包含 Host 和 Client。");
                 return;
             }
             ulong frame = sync.LastExecutedFrameId;

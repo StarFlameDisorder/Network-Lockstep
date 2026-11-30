@@ -8,7 +8,7 @@ namespace GamePlay.Units.Base
 {
     /// <summary>
     /// 物品纯逻辑实体（协作搬运 demo）：出生点/位置/持有者/送达次数。
-    /// 与 PlayerEntity 相同模式——不感知帧号/网络/缓冲，由框架（GameSync）在每端确定性模拟；
+    /// 与 PlayerEntity 相同，由搬运场景在每端执行确定性模拟，实体不感知帧号、网络或缓冲；
     /// 所有客户端收到同一份帧输入、执行同一套逻辑，物品状态天然一致。
     /// </summary>
     public class ItemEntity

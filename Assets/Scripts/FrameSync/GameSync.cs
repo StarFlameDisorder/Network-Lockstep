@@ -4,10 +4,8 @@ using System.Linq;
 using Core;
 using Framework;
 using GameMessage;
-using LobbyMessage;
 using Network;
 using Network.Client;
-using Network.Server;
 using UnityEngine;
 using Google.Protobuf;
 using SyncMessage;
@@ -23,7 +21,7 @@ namespace FrameSync
     
     /// <summary>
     /// 帧同步主控子系统（框架层）。
-    /// 负责输入收发、完整世界帧调度、快照恢复与房间生命周期。
+    /// 负责输入收发、完整世界帧调度、快照恢复与模拟生命周期。
     /// </summary>
     public class GameSync : SubSystemBase
     {
@@ -40,10 +38,6 @@ namespace FrameSync
         public ulong LatestServerFrameId => _latestServerFrameId;
         /// <summary>本地发送序号</summary>
         public ulong SendSeq => _sendSeq;
-        /// <summary>本地已知的房间参与者名单。</summary>
-        public IReadOnlyCollection<string> ParticipantNames => _participantNames;
-        /// <summary>房主名</summary>
-        public string OwnerName => _ownerName;
         /// <summary>已执行世界的哈希值，用于同帧一致性校验。</summary>
         public string WorldHash => _simulation.ComputeHash().ToString("X8");
 
@@ -56,7 +50,6 @@ namespace FrameSync
         
         // Update 累加器（替代协程 TimerHandle）
         private float _gameTickAccum;
-        private float _heartBeatAccum;
         // 逻辑帧间隔与帧率保持单一来源（避免两处常量不一致）
         private static readonly float GAME_TICK_INTERVAL = 1f / _gameFrameRate;
 
@@ -73,10 +66,8 @@ namespace FrameSync
             }
             
             _gameClient.RegisterHandler<GameSyncMessage>(Signals.GameSync, ReceiveMessage);//服务器消息接收
-            _gameClient.RegisterHandler<PlayerJoinRoomResponse>(Signals.LobbyJoinRoom, JoinRoom);//加入房间消息
-            _gameClient.RegisterHandler<PlayerLeaveRoomResponse>(Signals.LobbyLeaveRoom, LeaveRoom);//离开房间
-            _gameClient.RegisterHandler<PlayerStartRoomResponse>(Signals.LobbyStartRoom, StartRoom);//开始游戏
-            _gameClient.RegisterHandler<PlayerEndRoomResponse>(Signals.LobbyEndRoom, EndRoomHandler);//结束游戏
+            _gameClient.Room.RoundStarted += StartRound;
+            _gameClient.Room.RoundEnded += EndRound;
             _gameClient.RegisterHandler<GameSnapshotMessage>(Signals.GameSnapShot, ReceiveSnapshotMessage);//断线重连 收到快照
             _gameClient.RegisterHandler<DesyncNoticeMessage>(Signals.Desync, ReceiveDesyncNotice);//Desync 分歧通知
 
@@ -94,79 +85,31 @@ namespace FrameSync
                 TickGame();
             }
             
-            _heartBeatAccum += deltaTime;
-            if (_heartBeatAccum >= GameConstants.CLIENT_HEARTBEAT_INTERVAL)
-            {
-                _heartBeatAccum -= GameConstants.CLIENT_HEARTBEAT_INTERVAL;
-                SendHeartBeat();
-            }
         }
-        
+
         public override void Destroy()
         {
+            if (_gameClient?.Room != null)
+            {
+                _gameClient.Room.RoundStarted -= StartRound;
+                _gameClient.Room.RoundEnded -= EndRound;
+            }
             EndGame();
             _simulation?.ClearRound();
             _frameBuffer.Reset();
         }
 
-        #region 房间操作
-        
-        private string _name = "";
-        private string _ownerName = "";
-        private readonly SortedSet<string> _participantNames = new(StringComparer.Ordinal);
+        #region 模拟生命周期
 
-        public void SetName(string playerName)
-        {
-            _name = playerName;
-            _participantNames.Add(playerName);
-        }
-        
         private readonly FrameBuffer _frameBuffer = new();
         /// <summary>最近完成的世界帧，供调试面板读取。</summary>
         public ulong LastExecutedFrameId => _frameBuffer.LastExecutedFrameId;
         /// <summary>待执行的世界帧数，供调试面板读取。</summary>
         public int BufferedFrameCount => _frameBuffer.Count;
 
-        private void JoinRoom(PlayerJoinRoomResponse response)
+        /// <summary>清理本局世界、输入队列与帧进度。</summary>
+        private void EndRound()
         {
-            Debug.Log($"[Client][GameSync] 收到PlayerJoinRoomResponse 房主{response.Owner} 游戏已开始={response.GameStarted}");
-            
-            _participantNames.Clear();
-            foreach (var playerName in response.Players)
-            {
-                _participantNames.Add(playerName);
-                if (playerName != _name)
-                {
-                    // 大厅动态显示：其他玩家加入房间
-                    DebugLogger.ClientLog("[TCP]", $"玩家 {playerName} 加入房间", "←");
-                }
-            }
-            _ownerName = response.Owner;
-
-            // 中途加入：游戏已开始，服务端会补发快照+历史帧，收到快照后自动进入游戏
-            if (response.GameStarted)
-            {
-                Debug.Log("[Client][GameSync] 房间游戏已开始（中途加入），等待快照恢复");
-            }
-        }
-
-        private void LeaveRoom(PlayerLeaveRoomResponse response)
-        {
-            Debug.Log("[Client][GameSync] 收到PlayerLeaveRoomResponse");
-            // 房间通知只更新成员名单，模拟世界由已排序的世界帧推进。
-            _participantNames.Remove(response.Name);
-
-            // 大厅动态显示：其他玩家离开房间
-            if (response.Name != _name)
-                DebugLogger.ClientLog("[TCP]", $"玩家 {response.Name} 离开房间", "←");
-        }
-
-        /// <summary>
-        /// 房间结束（服务端广播）：清理本局世界并重置帧调度
-        /// </summary>
-        private void EndRoomHandler(PlayerEndRoomResponse response)
-        {
-            Debug.Log("[Client][GameSync] 收到PlayerEndRoomResponse，房间结束，重置状态");
             _simulation.ClearRound();
             _frameBuffer.Reset();
             _commandCodec = new FrameCommandCodec();
@@ -179,14 +122,12 @@ namespace FrameSync
             EndGame();
         }
 
-        private void StartRoom(PlayerStartRoomResponse response)
+        private void StartRound(IReadOnlyCollection<string> participants, bool reportInitialSnapshot)
         {
-            Debug.Log("[Client][GameSync] 收到PlayerStartRoomResponse");
-            
-            _simulation.StartRound(_participantNames);
+            _simulation.StartRound(participants);
             StartGame();
             
-            if (_name == _ownerName)
+            if (reportInitialSnapshot)
             {
                 SyncSnapshot(0, _gameClient.GetClientId());
                 _lastSnapshotFrameId = 0;
@@ -194,7 +135,7 @@ namespace FrameSync
         }
         #endregion
         
-        #region 玩家输入操作处理及心跳
+        #region 玩家输入操作处理
         
         private UInt64 _sendSeq = 1;                   // 本地发送序号（仅用于跟踪，非帧权威）
         private UInt64 _latestServerFrameId;           // 服务端广播的最新帧号（权威）
@@ -235,7 +176,7 @@ namespace FrameSync
             var sync = new PlayerSync
             {
                 FrameId = _sendSeq,
-                Name = _name
+                Name = _gameClient.Room.LocalName
             };
 
             _commandCodec.WritePendingCommands(sync);
@@ -285,23 +226,6 @@ namespace FrameSync
             _gameClient.KcpSendMessage(snapMessage.ToByteArray());
         }
         
-        private void SendHeartBeat()
-        {
-            // 断线/未连接时停止心跳
-            if (_gameClient.State != GameClient.ConnectionState.Connected) return;
-
-            uint clientId = _gameClient.GetClientId();
-            ClientMessage message = new ClientMessage
-            {
-                ClientId = clientId,
-                HeartBeat = new HeartBeat
-                {
-                    Name = _name
-                }
-            };
-            _gameClient.KcpSendMessage(message.ToByteArray());
-        }
-        
         #endregion
 
         #region 游戏状态更新
@@ -338,7 +262,7 @@ namespace FrameSync
                 ClientId = _gameClient.GetClientId(),
                 HashReport = new HashReportMessage
                 {
-                    Name = _name,
+                    Name = _gameClient.Room.LocalName,
                     FrameId = executedFrame,
                     WorldHash = _simulation.ComputeHash()
                 }

@@ -126,10 +126,11 @@ namespace DevelopDebug
         private bool Ready()
         {
             if (_core == null || _core.GameSync.GetStatus() != GameStatus.Started
-                || _core.GameClient.State != GameClient.ConnectionState.Connected)
+                || _core.GameClient.State != GameClient.ConnectionState.Connected
+                || !_core.GameClient.Room.IsRunning)
                 return false;
 
-            var participants = _core.GameSync.ParticipantNames;
+            var participants = _core.GameClient.Room.ParticipantNames;
             return participants.Count == 2 && participants.Contains("Host") && participants.Contains("Client");
         }
         private static bool Fresh(Record record) => Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - record.heartbeat) < 5000;

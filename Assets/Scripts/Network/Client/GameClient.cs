@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using ConnectMessage;
+using Core;
 using Framework;
+using GameMessage;
 using Google.Protobuf;
 using Network.Diagnostics;
 using SyncMessage;
@@ -21,6 +23,9 @@ namespace Network.Client
     public class GameClient : SubSystemBase
     {
         public override SubSystemPriority Priority => SubSystemPriority.GameClient;
+
+        /// <summary>本客户端的房间信息和大厅操作入口。</summary>
+        public ClientRoom Room { get; private set; }
         
         private TcpSocket _tcpSocket = new TcpSocket();
         private KcpClient _kcpClient = new KcpClient();
@@ -51,6 +56,7 @@ namespace Network.Client
 
         private long _lastTcpReceiveTime;   // 上次收到 TCP 服务端消息的时间戳（毫秒）
         private long _lastKcpReceiveTime;   // 上次收到 KCP 服务端消息的时间戳（毫秒）
+        private float _heartbeatAccum;
 
         #endregion
 
@@ -75,6 +81,8 @@ namespace Network.Client
 
         public override void Init()
         {
+            Room = new ClientRoom(this);
+
             // KCP 消息回调只注册一次（放在 Init，避免 SetClientId 每次握手重复订阅）
             _kcpClient.OnMessageReceived += (conv, data) => HandleMessage(data, false);
             // TCP 断开立即标记，加速断线检测
@@ -93,12 +101,16 @@ namespace Network.Client
 
             // 2. 连接状态检测（收包超时 + 双通道状态）
             UpdateConnectionState();
+            UpdateHeartbeat(deltaTime);
         }
 
         public override void Destroy()
         {
+            _state = ConnectionState.Disconnected;
+            _heartbeatAccum = 0f;
+            Room?.Reset();
             _tcpSocket.Dispose();
-            _kcpClient.Dispose();
+            if (KcpIsConnected()) _kcpClient.Dispose();
         }
 
         #endregion
@@ -167,12 +179,6 @@ namespace Network.Client
             _kcpPort = kcpPort > 0 ? kcpPort : tcpPort;
             _clientId = 0;
 
-            // 清空旧会话残留的未处理消息，避免断线前积压的帧/快照污染重连后的恢复
-            lock (_queueLock)
-            {
-                _messageQueue.Clear();
-            }
-
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             _lastTcpReceiveTime = now;
             _lastKcpReceiveTime = now;
@@ -188,6 +194,14 @@ namespace Network.Client
             _clientId = 0;
             _lastTcpReceiveTime = 0;
             _lastKcpReceiveTime = 0;
+
+            // 丢弃旧连接残留的消息，避免离线后收到旧房间数据。
+            lock (_queueLock)
+            {
+                _messageQueue.Clear();
+            }
+
+            SetState(ConnectionState.Disconnected);
         }
 
         public bool TcpIsConnected()
@@ -244,6 +258,23 @@ namespace Network.Client
             return _clientId;
         }
 
+        /// <summary>连接有效时定期发送 KCP 心跳，包括大厅阶段。</summary>
+        private void UpdateHeartbeat(float deltaTime)
+        {
+            if (_state != ConnectionState.Connected) return;
+
+            _heartbeatAccum += deltaTime;
+            if (_heartbeatAccum < GameConstants.CLIENT_HEARTBEAT_INTERVAL) return;
+
+            _heartbeatAccum -= GameConstants.CLIENT_HEARTBEAT_INTERVAL;
+            var message = new ClientMessage
+            {
+                ClientId = _clientId,
+                HeartBeat = new HeartBeat { Name = Room.LocalName }
+            };
+            KcpSendMessage(message.ToByteArray());
+        }
+
         #endregion
 
         #region 断线检测
@@ -279,6 +310,8 @@ namespace Network.Client
 
             if (newState == ConnectionState.Disconnected && old == ConnectionState.Connected)
             {
+                _heartbeatAccum = 0f;
+                Room?.Reset();
                 Debug.Log("[Client][GameClient] 检测到断线（TCP/KCP 通道失效或收包超时），等待手动重连");
                 OnConnectionLost?.Invoke();
             }

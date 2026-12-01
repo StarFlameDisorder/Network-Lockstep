@@ -37,6 +37,7 @@ namespace DevelopDebug
             }
             var core = FindAnyObjectByType<GameCore>();
             if (core == null || core.GameClient == null || core.GameSync == null
+                || !core.GameClient.Room.IsRunning
                 || core.GameSync.GetStatus() != GameStatus.Started)
             {
                 Debug.LogWarning("[Client][NetworkStartupTest] 游戏尚未开始，请等待联机完成。");
@@ -53,13 +54,14 @@ namespace DevelopDebug
         private void Update()
         {
             if (_core == null || _core.GameClient.State != GameClient.ConnectionState.Connected
+                || !_core.GameClient.Room.IsRunning
                 || _core.GameSync.GetStatus() != GameStatus.Started)
             {
                 Finish(false, "检查期间连接断开或游戏已结束。");
                 return;
             }
             var sync = _core.GameSync;
-            var participants = sync.ParticipantNames;
+            var participants = _core.GameClient.Room.ParticipantNames;
             if (participants.Count != 2 || !participants.Contains("Host") || !participants.Contains("Client"))
             {
                 Finish(false, "房间名单必须包含且仅包含 Host 和 Client。");

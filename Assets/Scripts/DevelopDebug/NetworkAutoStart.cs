@@ -5,10 +5,7 @@ using System.Linq;
 using System.Net.Sockets;
 using Core;
 using FrameSync;
-using Google.Protobuf;
-using LobbyMessage;
 using Network.Client;
-using SyncMessage;
 using Unity.Multiplayer.PlayMode;
 using UnityEditor;
 using UnityEngine;
@@ -144,11 +141,8 @@ namespace DevelopDebug
                 case Stage.Connect:
                     if (_core.GameClient.State == GameClient.ConnectionState.Connected)
                     {
-                        _core.GameSync.SetName(_role);
-                        SendLobby(new LobbySyncRequest
-                        {
-                            JoinRoom = new PlayerJoinRoomRequest { Name = _role }
-                        });
+                        if (!_core.GameClient.Room.Join(_role))
+                            throw new InvalidOperationException("加入房间请求发送失败。");
                         Enter(Stage.Join);
                         return;
                     }
@@ -168,29 +162,23 @@ namespace DevelopDebug
                     }
                     break;
                 case Stage.Join:
-                    var sync = _core.GameSync;
-                    // 同一轮网络分发可能同时处理入房和开始响应，开始后大厅名单会被清空。
-                    if (sync.GetStatus() == GameStatus.Started)
+                    var room = _core.GameClient.Room;
+                    // 同一轮网络分发可能同时处理入房和开始响应。
+                    if (room.IsRunning)
                     {
                         Enter(Stage.Start);
                         return;
                     }
-                    // 房主信息来自入房响应；SetName 写入的本地名单不能代表已成功入房。
-                    if (string.IsNullOrEmpty(sync.OwnerName)) return;
+                    // 房主信息来自入房响应。
+                    if (string.IsNullOrEmpty(room.OwnerName)) return;
                     // 仅 Host 发起开始请求，避免多个启动驱动重复开始房间。
-                    // 使用服务端在线名单判断就绪，不将联机角色标签当作玩家昵称约束。
+                    // 使用客户端收到的房间名单判断就绪。
                     if (_role == "Host")
                     {
-                        var room = _core.GameServer.Room;
-                        if (!room.IsRunning)
-                        {
-                            if (room.Players.Count(player => player.Online) < 2) return;
-                            SendLobby(new LobbySyncRequest
-                            {
-                                StartRoom = new PlayerStartRoomRequest { Name = _role }
-                            });
-                            Debug.Log("[Client][NetworkAutoStart][Host] 至少两人在线，已发送自动开始游戏请求。");
-                        }
+                        if (room.ParticipantNames.Count < 2) return;
+                        if (!room.RequestStart())
+                            throw new InvalidOperationException("开始房间请求发送失败。");
+                        Debug.Log("[Client][NetworkAutoStart][Host] 房间内至少两人，已发送自动开始游戏请求。");
                     }
                     Enter(Stage.Start);
                     break;
@@ -200,18 +188,6 @@ namespace DevelopDebug
                     Debug.Log($"[Client][NetworkAutoStart][{_role}] 自动联机完成，可进行手动联调。");
                     break;
             }
-        }
-
-        /// <summary>通过正式 TCP 大厅协议发送请求，不调用服务端内部房间方法。</summary>
-        private void SendLobby(LobbySyncRequest request)
-        {
-            var message = new ClientMessage
-            {
-                ClientId = _core.GameClient.GetClientId(),
-                LobbySync = request
-            };
-            if (!_core.GameClient.TcpSendMessage(message.ToByteArray()))
-                throw new InvalidOperationException("大厅请求发送失败。");
         }
 
         private void Enter(Stage stage)

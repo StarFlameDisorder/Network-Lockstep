@@ -6,7 +6,6 @@ using FrameSync;
 using GamePlay.Demo;
 using GamePlay.Units.Base;
 using Google.Protobuf;
-using LobbyMessage;
 using Network.Client;
 using Network.Server;
 using SyncMessage;
@@ -241,19 +240,21 @@ namespace UI.View
 
         private void RefreshRoomInfo()
         {
-            if (_gameSync == null) return;
+            if (_gameClient == null) return;
 
-            var status = _gameSync.GetStatus();
+            var room = _gameClient.Room;
             if (_labelRoom != null)
-                _labelRoom.text = $"状态: {status}  房主: {_gameSync.OwnerName}";
+            {
+                string phase = room.IsRunning ? "运行中" : room.ParticipantNames.Count > 0 ? "等待开局" : "未入房";
+                _labelRoom.text = $"房间: {phase}  房主: {room.OwnerName}";
+            }
 
             if (_labelPlayers != null)
             {
-                var participants = _gameSync.ParticipantNames;
+                var participants = room.ParticipantNames;
                 if (participants.Count > 0)
                 {
-                    string label = status == GameStatus.NotStarted ? "待加入" : "玩家";
-                    _labelPlayers.text = $"{label}({participants.Count}): {string.Join(", ", participants)}";
+                    _labelPlayers.text = $"玩家({participants.Count}): {string.Join(", ", participants)}";
                 }
                 else
                 {
@@ -266,8 +267,15 @@ namespace UI.View
         {
             if (_gameSync == null || _labelFrameInfo == null || _labelPlayersInfo == null) return;
 
+            var status = _gameSync.GetStatus();
+            string simulationPhase = status switch
+            {
+                GameStatus.Started => "已就绪",
+                GameStatus.Pause => "已暂停",
+                _ => "未就绪"
+            };
             // 服为已收到的服务端进度，执行和缓冲按世界帧显示。
-            _labelFrameInfo.text = $"帧号: 服{_gameSync.LatestServerFrameId} 发{_gameSync.SendSeq} "
+            _labelFrameInfo.text = $"本地模拟: {simulationPhase}  帧号: 服{_gameSync.LatestServerFrameId} 发{_gameSync.SendSeq} "
                 + $"执行{_gameSync.LastExecutedFrameId} 缓冲{_gameSync.BufferedFrameCount}";
             if (_labelWorldHash != null)
                 _labelWorldHash.text = $"哈希: {_gameSync.WorldHash}";
@@ -276,10 +284,9 @@ namespace UI.View
             var players = _cargoDemo?.Players;
             if (players == null || players.Count == 0)
             {
-                var status = _gameSync.GetStatus();
                 _labelPlayersInfo.text = status == GameStatus.Started
                     ? "-- 无玩家数据 --"
-                    : "-- 等待游戏开始 --";
+                    : "-- 等待本地模拟就绪 --";
                 return;
             }
 
@@ -373,67 +380,39 @@ namespace UI.View
         private void OnJoinRoom()
         {
             string name = _fieldName?.value ?? "Player";
-            var nm = _gameClient;
-
-            if (!nm.TcpIsConnected())
+            if (_gameClient == null || !_gameClient.Room.Join(name))
             {
-                DebugLogger.ClientLog("[ERR]", "未连接到服务器");
+                DebugLogger.ClientLog("[ERR]", "加入房间请求发送失败");
                 return;
             }
 
-            var msg = new ClientMessage
-            {
-                ClientId = nm.GetClientId(),
-                LobbySync = new LobbySyncRequest
-                {
-                    JoinRoom = new PlayerJoinRoomRequest { Name = name }
-                }
-            };
-            if (nm.TcpSendMessage(msg.ToByteArray()) && !string.IsNullOrWhiteSpace(name))
+            if (!string.IsNullOrWhiteSpace(name))
             {
                 PlayerPrefs.SetString(PlayerNamePreferenceKey, name);
                 PlayerPrefs.Save();
             }
 
-            // 经 Global 服务定位器获取（替代静态 Instance 单例）
-            if (Global.TryGet(out GameSync gameSync))
-                gameSync.SetName(name);
-
-            DebugLogger.ClientLog("[TCP]", $"加入房间: {name}", "→");
+            DebugLogger.ClientLog("[TCP]", $"加入房间: {_gameClient.Room.LocalName}", "→");
         }
 
         private void OnLeaveRoom()
         {
-            string name = _fieldName?.value ?? "Player";
-            var nm = _gameClient;
-
-            var msg = new ClientMessage
+            if (_gameClient == null || !_gameClient.Room.Leave())
             {
-                ClientId = nm.GetClientId(),
-                LobbySync = new LobbySyncRequest
-                {
-                    LeaveRoom = new PlayerLeaveRoomRequest { Name = name }
-                }
-            };
-            nm.TcpSendMessage(msg.ToByteArray());
-            DebugLogger.ClientLog("[TCP]", $"离开房间: {name}", "→");
+                DebugLogger.ClientLog("[ERR]", "离开房间请求发送失败");
+                return;
+            }
+            DebugLogger.ClientLog("[TCP]", $"离开房间: {_gameClient.Room.LocalName}", "→");
         }
 
         private void OnStartRoom()
         {
-            string name = _fieldName?.value ?? "Player";
-            var nm = _gameClient;
-
-            var msg = new ClientMessage
+            if (_gameClient == null || !_gameClient.Room.RequestStart())
             {
-                ClientId = nm.GetClientId(),
-                LobbySync = new LobbySyncRequest
-                {
-                    StartRoom = new PlayerStartRoomRequest { Name = name }
-                }
-            };
-            nm.TcpSendMessage(msg.ToByteArray());
-            DebugLogger.ClientLog("[TCP]", $"开始游戏", "→");
+                DebugLogger.ClientLog("[ERR]", "开始游戏请求发送失败");
+                return;
+            }
+            DebugLogger.ClientLog("[TCP]", "开始游戏", "→");
         }
 
         private void OnSendTcp()

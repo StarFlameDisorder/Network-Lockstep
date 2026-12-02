@@ -42,8 +42,8 @@ namespace FrameSync
         public string WorldHash => _simulation.ComputeHash().ToString("X8");
 
 #if UNITY_EDITOR
-        /// <summary>完整世界帧执行后的观察事件；参数为实际执行帧号及该帧世界哈希。</summary>
-        public event Action<ulong, uint> WorldFrameExecuted;
+        /// <summary>编辑器测试接入；实现与注册清理由独立测试桥管理。</summary>
+        public GameSyncTestBridge TestBridge { get; } = new();
 #endif
 
         #endregion
@@ -89,6 +89,9 @@ namespace FrameSync
 
         public override void Destroy()
         {
+#if UNITY_EDITOR
+            TestBridge.Reset();
+#endif
             if (_gameClient?.Room != null)
             {
                 _gameClient.Room.RoundStarted -= StartRound;
@@ -179,6 +182,9 @@ namespace FrameSync
                 Name = _gameClient.Room.LocalName
             };
 
+#if UNITY_EDITOR
+            TestBridge.PrepareLocalInput(_sendSeq);
+#endif
             _commandCodec.WritePendingCommands(sync);
 
             gameSyncMessage.Players.Add(sync);
@@ -295,8 +301,7 @@ namespace FrameSync
 
                 ulong frameId = _frameBuffer.LastExecutedFrameId;
 #if UNITY_EDITOR
-                if (WorldFrameExecuted != null)
-                    WorldFrameExecuted.Invoke(frameId, _simulation.ComputeHash());
+                TestBridge.NotifyFrameExecuted(frameId, inputs, _simulation);
 #endif
                 TryReportSnapshot(frameId);
                 TryReportHash(frameId);

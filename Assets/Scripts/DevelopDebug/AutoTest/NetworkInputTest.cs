@@ -24,7 +24,10 @@ namespace DevelopDebug
             public bool ready;
             public ulong frame;
             public ulong doneFrame, checkedStart, checkedEnd;
-            public bool hashVerified;
+            public bool hashVerified, prepared, sequenceVerified;
+            public int sentFrames;
+            public ulong hostStart, hostEnd, clientStart, clientEnd;
+            public uint initialHash, finalHash;
             public List<FrameHashSample> hashes = new();
         }
         private GameCore _core;
@@ -32,11 +35,17 @@ namespace DevelopDebug
         private Record _own = new();
         private Record _peer;
         private double _nextPoll, _deadline;
-        private ulong _stageStartFrame;
         private ulong _previousFrame;
         private bool _requestPending;
         private const int MaxHashSamples = 4096;
         private string _captureError, _peerSession;
+        private IDisposable _inputLease;
+        private TestInputSequence<InputCommand> _sendSequence;
+        private TestInputSequenceVerifier<InputCommand> _hostSequence, _clientSequence;
+        private ulong _startSendSequence;
+        private bool _sendingSequence;
+        private int _quietFrames;
+        private const int QuietFrames = 30;
         private readonly List<PlayerController> _disabled = new();
         private string Folder
         {
@@ -62,6 +71,8 @@ namespace DevelopDebug
             : $"另一端：{_peer.phase ?? "待命"}，执行帧={_peer.frame}，{(Fresh(_peer) ? "记录有效" : "记录过期")}";
         /// <summary>本端最近一次结束说明。</summary>
         public string Result => _own.error;
+        /// <summary>实际发送与权威帧核对的序列进度。</summary>
+        public string SequenceSummary => $"输入发送 {_own.sentFrames}/150；权威核对 Host {_hostSequence?.ObservedFrames ?? 0}/150，Client {_clientSequence?.ObservedFrames ?? 0}/150";
         /// <summary>哈希采集数量及已完成比较的区间。</summary>
         public string HashSummary => _own.hashVerified
             ? $"哈希通过：{_own.checkedStart}～{_own.checkedEnd}，共 {_own.checkedEnd - _own.checkedStart + 1} 帧"
@@ -182,16 +193,103 @@ namespace DevelopDebug
             _own = new Record { session = _session, run = run };
             _peerSession = peerSession;
             _captureError = null;
+            _quietFrames = 0;
+            _sendingSequence = false;
+            _sendSequence = CreateMovementSequence(_role == "Host");
+            _hostSequence = new TestInputSequenceVerifier<InputCommand>(CreateMovementSequence(true), SameDirection);
+            _clientSequence = new TestInputSequenceVerifier<InputCommand>(CreateMovementSequence(false), SameDirection);
             _previousFrame = _core.GameSync.LastExecutedFrameId;
             foreach (var controller in FindObjectsByType<PlayerController>())
                 if (controller.enabled) { controller.enabled = false; _disabled.Add(controller); }
-            _core.GameSync.WorldFrameExecuted += CaptureHash;
+            _inputLease = _core.GameSync.TestBridge.TestAcquireInput(PrepareInput);
+            _core.GameSync.TestBridge.TestFrameExecuted += CaptureFrame;
             Move(Vector3.zero);
             Enter("Prepare");
         }
 
-        /// <summary>逐帧回调只记录内存；文件交换由轮询驱动，不影响世界帧执行顺序。</summary>
-        private void CaptureHash(ulong frame, uint hash)
+        /// <summary>按发送序号读取计划；限流期间没有回调，重复序号也不消耗下一条输入。</summary>
+        private void PrepareInput(ulong sendSequence)
+        {
+            var command = Direction(Vector3.zero);
+            if (_sendingSequence && _captureError == null)
+            {
+                if (sendSequence < _startSendSequence)
+                    _captureError = "发送序号回退，固定序列中止。";
+                else
+                {
+                    ulong index = sendSequence - _startSendSequence;
+                    if (index < (ulong)_sendSequence.Length)
+                    {
+                        command = _sendSequence.GetInput((int)index);
+                        _own.sentFrames = (int)index + 1;
+                    }
+                }
+            }
+            _core.GameSync.EnqueueCommand(command);
+        }
+
+        private static InputCommand Direction(Vector3 direction) => new InputCommand
+        { Type = CommandType.MoveDirection, MoveDirection = FixedPointVector3.FromVector3(direction) };
+
+        private static TestInputSequence<InputCommand> CreateMovementSequence(bool host) => new(
+            new TestInputSegment<InputCommand>(60, Direction(host ? Vector3.right : Vector3.forward)),
+            new TestInputSegment<InputCommand>(60, Direction(host ? Vector3.left : Vector3.back)),
+            new TestInputSegment<InputCommand>(30, Direction(Vector3.zero)));
+
+        private static bool SameDirection(InputCommand left, InputCommand right) => left.Type == CommandType.MoveDirection
+            && right.Type == CommandType.MoveDirection && left.MoveDirection.GetRawX() == right.MoveDirection.GetRawX()
+            && left.MoveDirection.GetRawY() == right.MoveDirection.GetRawY() && left.MoveDirection.GetRawZ() == right.MoveDirection.GetRawZ();
+
+        private static bool ReadDirection(IReadOnlyDictionary<string, FrameInput> inputs, string name, out InputCommand command)
+        {
+            command = default;
+            if (!inputs.TryGetValue(name, out var input) || input == null || input.Commands.Count != 1
+                || input.Commands[0].Type != CommandType.MoveDirection) return false;
+            command = input.Commands[0];
+            return true;
+        }
+
+        /// <summary>先等待双端连续零输入排空旧队列，再核对真实广播的固定序列。</summary>
+        private void ObserveSequence(ulong frame, IReadOnlyDictionary<string, FrameInput> inputs)
+        {
+            bool hostValid = ReadDirection(inputs, "Host", out var host);
+            bool clientValid = ReadDirection(inputs, "Client", out var client);
+            var zero = Direction(Vector3.zero);
+            if (!_own.prepared)
+            {
+                _quietFrames = hostValid && clientValid && SameDirection(host, zero) && SameDirection(client, zero)
+                    ? _quietFrames + 1 : 0;
+                _own.prepared = _quietFrames >= QuietFrames;
+                return;
+            }
+            if (!hostValid || !clientValid)
+            { _captureError = $"世界帧={frame} 的测试输入缺失或包含额外命令。"; return; }
+            ObservePlayer("Host", _hostSequence, host, zero, frame);
+            ObservePlayer("Client", _clientSequence, client, zero, frame);
+            if (_captureError != null || !_hostSequence.Complete || !_clientSequence.Complete) return;
+            _own.sequenceVerified = true;
+            _own.hostStart = _hostSequence.StartFrame;
+            _own.hostEnd = _hostSequence.EndFrame;
+            _own.clientStart = _clientSequence.StartFrame;
+            _own.clientEnd = _clientSequence.EndFrame;
+            _own.doneFrame = Math.Max(_own.hostEnd, _own.clientEnd);
+        }
+
+        private void ObservePlayer(string name, TestInputSequenceVerifier<InputCommand> verifier,
+            InputCommand command, InputCommand zero, ulong frame)
+        {
+            if (_captureError != null) return;
+            if (!verifier.Started || verifier.Complete)
+            {
+                if (SameDirection(command, zero)) return;
+                if (verifier.Complete)
+                { _captureError = $"{name} 在序列完成后仍有非零输入，世界帧={frame}。"; return; }
+            }
+            if (!verifier.Observe(frame, command, out var error)) _captureError = name + "：" + error;
+        }
+
+        /// <summary>执行后回调只记录内存；文件交换由轮询驱动。</summary>
+        private void CaptureFrame(ulong frame, uint hash, IReadOnlyDictionary<string, FrameInput> inputs)
         {
             if (_captureError != null) return;
             var samples = _own.hashes;
@@ -206,9 +304,10 @@ namespace DevelopDebug
                 return;
             }
             samples.Add(new FrameHashSample { frame = frame, hash = hash });
+            ObserveSequence(frame, inputs);
         }
 
-        /// <summary>按本端已执行世界帧推进操作阶段；命令的实际生效帧由正式网络链路决定。</summary>
+        /// <summary>轮询仅协调就绪、完成与验收，不参与输入序列帧数控制。</summary>
         private void Step(Record peer)
         {
             if (!Ready())
@@ -223,52 +322,47 @@ namespace DevelopDebug
                 return;
             }
             _previousFrame = frame;
-            ulong elapsed = frame - _stageStartFrame;
             switch (_own.phase)
             {
                 case "Prepare":
-                    // 两端均已开始逐帧采集后才注入移动，确保比较区间覆盖完整操作序列。
-                    if (_own.hashes.Count == 0 || peer.hashes == null || peer.hashes.Count == 0) return;
-                    Move(_role == "Host" ? Vector3.right : Vector3.forward);
-                    Enter("Move");
+                    if (!_own.prepared || !peer.prepared) return;
+                    _startSendSequence = _core.GameSync.SendSeq;
+                    _sendingSequence = true;
+                    Enter("Sequence");
                     break;
-                case "Move":
-                    if (elapsed < 60) return;
-                    Move(_role == "Host" ? Vector3.left : Vector3.back);
-                    Enter("Reverse");
-                    break;
-                case "Reverse":
-                    if (elapsed < 60) return;
-                    Move(Vector3.zero);
-                    Enter("Stop");
-                    break;
-                case "Stop":
-                    if (elapsed < 30) return;
-                    _own.doneFrame = frame;
+                case "Sequence":
+                    if (_own.sentFrames != _sendSequence.Length || !_own.sequenceVerified) return;
                     Enter("Done");
                     break;
                 case "Done":
-                    if (peer.doneFrame == 0 || peer.hashes == null || peer.hashes.Count == 0) return;
-                    _own.checkedStart = Math.Max(_own.hashes[0].frame, peer.hashes[0].frame);
-                    _own.checkedEnd = Math.Max(_own.doneFrame, peer.doneFrame);
+                    if (!peer.sequenceVerified || peer.hashes == null || peer.hashes.Count == 0) return;
+                    if (peer.hostStart != _own.hostStart || peer.hostEnd != _own.hostEnd
+                        || peer.clientStart != _own.clientStart || peer.clientEnd != _own.clientEnd)
+                    { Finish(false, "双方观察到的权威输入序列区间不同。"); return; }
+                    _own.checkedStart = Math.Min(_own.hostStart, _own.clientStart) - 1;
+                    _own.checkedEnd = _own.doneFrame;
                     var result = FrameHashComparison.Compare(_own.checkedStart, _own.checkedEnd,
                         _own.hashes, peer.hashes, out string detail);
                     if (result == FrameHashComparisonResult.Waiting) return;
                     if (result != FrameHashComparisonResult.Equal) { Finish(false, detail); return; }
+                    _own.initialHash = _own.hashes.First(sample => sample.frame == _own.checkedStart).hash;
+                    _own.finalHash = _own.hashes.First(sample => sample.frame == _own.checkedEnd).hash;
+                    if (_own.initialHash != _own.finalHash)
+                    { Finish(false, $"固定往返后世界哈希未恢复：开始={_own.initialHash:X8}，结束={_own.finalHash:X8}。"); return; }
                     _own.hashVerified = true;
                     _own.error = detail;
-                    _core.GameSync.WorldFrameExecuted -= CaptureHash;
+                    _core.GameSync.TestBridge.TestFrameExecuted -= CaptureFrame;
                     Enter("Verified");
                     break;
                 case "Verified":
                     // 保持手动输入禁用，直到双方都确认同一区间，避免一端提前结束影响另一端采集。
                     if (peer.hashVerified && peer.checkedStart == _own.checkedStart && peer.checkedEnd == _own.checkedEnd)
-                        Finish(true, "两端预设移动完成；" + _own.error + "未验证位置预期与重连。");
+                        Finish(true, $"两端权威输入均为 60 正向＋60 反向＋30 停止；{_own.error}往返哈希={_own.finalHash:X8}。Host 起始帧={_own.hostStart}，Client 起始帧={_own.clientStart}。");
                     break;
             }
         }
         private void Move(Vector3 direction) => _core.GameSync.EnqueueCommand(new InputCommand { Type = CommandType.MoveDirection, MoveDirection = FixedPointVector3.FromVector3(direction) });
-        private void Enter(string phase) { _stageStartFrame = _core.GameSync.LastExecutedFrameId; _own.phase = phase; _deadline = Time.realtimeSinceStartupAsDouble + 60; Debug.Log($"[Client][NetworkInputTest][{_role}] {phase}"); }
+        private void Enter(string phase) { _own.phase = phase; _deadline = Time.realtimeSinceStartupAsDouble + 60; Debug.Log($"[Client][NetworkInputTest][{_role}] {phase}"); }
         private void Finish(bool pass, string message)
         {
             _own.phase = pass ? "PASS" : "FAIL"; _own.error = message;
@@ -287,9 +381,12 @@ namespace DevelopDebug
         }
         private void Cleanup()
         {
+            _inputLease?.Dispose();
+            _inputLease = null;
+            _sendingSequence = false;
             if (_core != null)
             {
-                _core.GameSync.WorldFrameExecuted -= CaptureHash;
+                _core.GameSync.TestBridge.TestFrameExecuted -= CaptureFrame;
                 Move(Vector3.zero);
             }
             foreach (var controller in _disabled) if (controller != null) controller.enabled = true;

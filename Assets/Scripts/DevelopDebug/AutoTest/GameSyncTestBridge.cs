@@ -1,8 +1,9 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using FrameSync;
 
-namespace FrameSync
+namespace DevelopDebug
 {
     /// <summary>编辑器测试桥；提供发送前接管与执行后观察，不包含用例或协调逻辑。</summary>
     public sealed class GameSyncTestBridge

@@ -11,13 +11,12 @@ namespace GamePlay.Units.Base
 
         #region 初始化
 
-        public void Init(int playerId)
+        public void Bind(UnitEntity entity)
         {
             if (_entity != null) return;
-            // TODO: 将单位的初始属性改为读取配置数据。
-
-            _entity = new UnitEntity(FixedPointVector3.FromVector3(transform.position),playerId);
-            gameObject.name +=$" {playerId} : {_entity.Id}";
+            _entity = entity;
+            transform.position = entity.Position.ToVector3();
+            gameObject.name += $" {entity.PlayerName} : {entity.Id}";
         }
 
         #endregion
@@ -36,10 +35,6 @@ namespace GamePlay.Units.Base
                 transform.position = _entity.Position.ToVector3();
         }
 
-        private void OnDestroy()
-        {
-            _entity?.Remove();
-        }
 
         #endregion
     }

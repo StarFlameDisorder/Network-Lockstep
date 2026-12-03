@@ -1,6 +1,5 @@
 using System;
 using Core;
-using Framework;
 using Framework.FiniteStateMachine;
 using FrameSync;
 
@@ -10,7 +9,7 @@ namespace GamePlay.Units.Base
     public class UnitEntity
     {
         public int Id { get; }
-        public int PlayerId {get; private set;}
+        public string PlayerName { get; }
 
         public FixedPointVector3 Position { get; private set; }
         
@@ -18,27 +17,14 @@ namespace GamePlay.Units.Base
         
         public StateMachine<UnitStateType, FixedPoint> StateMachine { get; }
 
-        private readonly UnitManagementSystem _unitManagement;
-
-        #region 创建与移除
-
-        public UnitEntity(FixedPointVector3 position, int playerId)
+        public UnitEntity(int id, string playerName, FixedPointVector3 position)
         {
-            _unitManagement = Global.Get<UnitManagementSystem>()
-                ?? throw new InvalidOperationException("创建单位前需要注册 UnitManagementSystem。");
-            PlayerId = playerId;
+            Id = id;
+            PlayerName = playerName;
             Position = position;
             MovementModule = new(this);
             StateMachine = new UnitStateMachine(this);
-            Id = _unitManagement.TryRegister(this);
-            if (Id < 0)
-                throw new InvalidOperationException("单位注册失败。");
         }
-
-        /// <summary>从创建时的单位管理器移除本单位，可重复调用。</summary>
-        public void Remove() => _unitManagement.TryRemove(Id);
-
-        #endregion
 
         #region 单位指令
 

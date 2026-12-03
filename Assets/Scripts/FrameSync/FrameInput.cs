@@ -11,10 +11,12 @@ namespace FrameSync
     {
         /// <summary>持续方向移动（键盘直接操纵，调试方便；每帧重发方向）</summary>
         MoveDirection,
-        /// <summary>移动到目标点（未来 RTS 正式移动方式，预留；本帧实现留 TODO）</summary>
+        /// <summary>向玩家单位下达定点移动指令</summary>
         MoveTo,
         /// <summary>上下文交互（协作搬运 demo：拾取/放下；无参数，由 Simulate 按位置解析）</summary>
         Interact,
+        /// <summary>在本局出生点生成发送者的单位。</summary>
+        SpawnUnit,
     }
 
     /// <summary>
@@ -26,7 +28,7 @@ namespace FrameSync
         public CommandType Type;
         /// <summary>MoveDirection 参数：移动方向</summary>
         public FixedPointVector3 MoveDirection;
-        /// <summary>MoveTo 参数：目标点（预留）</summary>
+        /// <summary>MoveTo 参数：定点世界坐标</summary>
         public FixedPointVector3 MoveToTarget;
     }
 

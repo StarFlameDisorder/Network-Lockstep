@@ -37,29 +37,31 @@ namespace GameMessage {
             "DwoHZnJhbWVJZBgBIAEoBBIoCgdwbGF5ZXJzGAIgAygLMhcuR2FtZU1lc3Nh",
             "Z2UuUGxheWVyU3luYyJTCgpQbGF5ZXJTeW5jEgwKBG5hbWUYASABKAkSDwoH",
             "ZnJhbWVJZBgCIAEoBBImCghjb21tYW5kcxgDIAMoCzIULkdhbWVNZXNzYWdl",
-            "LkNvbW1hbmQiigIKB0NvbW1hbmQSOgoNbW92ZURpcmVjdGlvbhgBIAEoCzIh",
+            "LkNvbW1hbmQivgIKB0NvbW1hbmQSOgoNbW92ZURpcmVjdGlvbhgBIAEoCzIh",
             "LkdhbWVNZXNzYWdlLk1vdmVEaXJlY3Rpb25Db21tYW5kSAASLAoGbW92ZVRv",
             "GAIgASgLMhouR2FtZU1lc3NhZ2UuTW92ZVRvQ29tbWFuZEgAEiwKBmF0dGFj",
             "axgDIAEoCzIaLkdhbWVNZXNzYWdlLkF0dGFja0NvbW1hbmRIABIqCgVidWls",
             "ZBgEIAEoCzIZLkdhbWVNZXNzYWdlLkJ1aWxkQ29tbWFuZEgAEjAKCGludGVy",
-            "YWN0GAUgASgLMhwuR2FtZU1lc3NhZ2UuSW50ZXJhY3RDb21tYW5kSABCCQoH",
-            "Y29udGVudCIRCg9JbnRlcmFjdENvbW1hbmQiPgoUTW92ZURpcmVjdGlvbkNv",
-            "bW1hbmQSJgoJZGlyZWN0aW9uGAEgASgLMhMuVW5pdHlNYXRoLlZlY3RvcjNE",
-            "IjQKDU1vdmVUb0NvbW1hbmQSIwoGdGFyZ2V0GAEgASgLMhMuVW5pdHlNYXRo",
-            "LlZlY3RvcjNEIicKDUF0dGFja0NvbW1hbmQSFgoOdGFyZ2V0T2JqZWN0SWQY",
-            "ASABKAQiIQoMQnVpbGRDb21tYW5kEhEKCWJ1aWxkVHlwZRgBIAEoDSKRAQoS",
-            "UGxheWVyU25hcHNob3RTeW5jEgwKBG5hbWUYASABKAkSDwoHZnJhbWVJZBgC",
-            "IAEoBBITCgtsYXN0RnJhbWVJZBgDIAEoBBIgCgNwb3MYBCABKAsyEy5Vbml0",
-            "eU1hdGguVmVjdG9yM0QSJQoIdmVsb2NpdHkYBSABKAsyEy5Vbml0eU1hdGgu",
-            "VmVjdG9yM0QibwoST2JqZWN0U25hcHNob3RTeW5jEhAKCG9iamVjdElkGAEg",
-            "ASgEEiAKA3BvcxgCIAEoCzITLlVuaXR5TWF0aC5WZWN0b3IzRBIlCgh2ZWxv",
-            "Y2l0eRgDIAEoCzITLlVuaXR5TWF0aC5WZWN0b3IzRCJrChBJdGVtU25hcHNo",
-            "b3RTeW5jEhAKCG9iamVjdElkGAEgASgNEiAKA3BvcxgCIAEoCzITLlVuaXR5",
-            "TWF0aC5WZWN0b3IzRBINCgVvd25lchgDIAEoCRIUCgxkZWxpdmVyQ291bnQY",
-            "BCABKA0iGQoJSGVhcnRCZWF0EgwKBG5hbWUYASABKAkiRQoRSGFzaFJlcG9y",
-            "dE1lc3NhZ2USDAoEbmFtZRgBIAEoCRIPCgdmcmFtZUlkGAIgASgEEhEKCXdv",
-            "cmxkSGFzaBgDIAEoDSI2ChNEZXN5bmNOb3RpY2VNZXNzYWdlEg8KB2ZyYW1l",
-            "SWQYASABKAQSDgoGZGV0YWlsGAIgASgJYgZwcm90bzM="));
+            "YWN0GAUgASgLMhwuR2FtZU1lc3NhZ2UuSW50ZXJhY3RDb21tYW5kSAASMgoJ",
+            "c3Bhd25Vbml0GAYgASgLMh0uR2FtZU1lc3NhZ2UuU3Bhd25Vbml0Q29tbWFu",
+            "ZEgAQgkKB2NvbnRlbnQiEgoQU3Bhd25Vbml0Q29tbWFuZCIRCg9JbnRlcmFj",
+            "dENvbW1hbmQiPgoUTW92ZURpcmVjdGlvbkNvbW1hbmQSJgoJZGlyZWN0aW9u",
+            "GAEgASgLMhMuVW5pdHlNYXRoLlZlY3RvcjNEIjQKDU1vdmVUb0NvbW1hbmQS",
+            "IwoGdGFyZ2V0GAEgASgLMhMuVW5pdHlNYXRoLlZlY3RvcjNEIicKDUF0dGFj",
+            "a0NvbW1hbmQSFgoOdGFyZ2V0T2JqZWN0SWQYASABKAQiIQoMQnVpbGRDb21t",
+            "YW5kEhEKCWJ1aWxkVHlwZRgBIAEoDSKRAQoSUGxheWVyU25hcHNob3RTeW5j",
+            "EgwKBG5hbWUYASABKAkSDwoHZnJhbWVJZBgCIAEoBBITCgtsYXN0RnJhbWVJ",
+            "ZBgDIAEoBBIgCgNwb3MYBCABKAsyEy5Vbml0eU1hdGguVmVjdG9yM0QSJQoI",
+            "dmVsb2NpdHkYBSABKAsyEy5Vbml0eU1hdGguVmVjdG9yM0QibwoST2JqZWN0",
+            "U25hcHNob3RTeW5jEhAKCG9iamVjdElkGAEgASgEEiAKA3BvcxgCIAEoCzIT",
+            "LlVuaXR5TWF0aC5WZWN0b3IzRBIlCgh2ZWxvY2l0eRgDIAEoCzITLlVuaXR5",
+            "TWF0aC5WZWN0b3IzRCJrChBJdGVtU25hcHNob3RTeW5jEhAKCG9iamVjdElk",
+            "GAEgASgNEiAKA3BvcxgCIAEoCzITLlVuaXR5TWF0aC5WZWN0b3IzRBINCgVv",
+            "d25lchgDIAEoCRIUCgxkZWxpdmVyQ291bnQYBCABKA0iGQoJSGVhcnRCZWF0",
+            "EgwKBG5hbWUYASABKAkiRQoRSGFzaFJlcG9ydE1lc3NhZ2USDAoEbmFtZRgB",
+            "IAEoCRIPCgdmcmFtZUlkGAIgASgEEhEKCXdvcmxkSGFzaBgDIAEoDSI2ChNE",
+            "ZXN5bmNOb3RpY2VNZXNzYWdlEg8KB2ZyYW1lSWQYASABKAQSDgoGZGV0YWls",
+            "GAIgASgJYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::UnityMath.UnityMathReflection.Descriptor, },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
@@ -68,7 +70,8 @@ namespace GameMessage {
             new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.GameSnapshot), global::GameMessage.GameSnapshot.Parser, new[]{ "FrameId", "PlayerSSs", "ObjectSSs", "ItemSSs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.GameFrame), global::GameMessage.GameFrame.Parser, new[]{ "FrameId", "Players" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.PlayerSync), global::GameMessage.PlayerSync.Parser, new[]{ "Name", "FrameId", "Commands" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.Command), global::GameMessage.Command.Parser, new[]{ "MoveDirection", "MoveTo", "Attack", "Build", "Interact" }, new[]{ "Content" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.Command), global::GameMessage.Command.Parser, new[]{ "MoveDirection", "MoveTo", "Attack", "Build", "Interact", "SpawnUnit" }, new[]{ "Content" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.SpawnUnitCommand), global::GameMessage.SpawnUnitCommand.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.InteractCommand), global::GameMessage.InteractCommand.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.MoveDirectionCommand), global::GameMessage.MoveDirectionCommand.Parser, new[]{ "Direction" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::GameMessage.MoveToCommand), global::GameMessage.MoveToCommand.Parser, new[]{ "Target" }, null, null, null, null),
@@ -1388,6 +1391,9 @@ namespace GameMessage {
         case ContentOneofCase.Interact:
           Interact = other.Interact.Clone();
           break;
+        case ContentOneofCase.SpawnUnit:
+          SpawnUnit = other.SpawnUnit.Clone();
+          break;
       }
 
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
@@ -1417,7 +1423,7 @@ namespace GameMessage {
     /// <summary>Field number for the "moveTo" field.</summary>
     public const int MoveToFieldNumber = 2;
     /// <summary>
-    ///移动到目标点（未来 RTS 正式移动方式）
+    ///移动到目标点（RTS 世界坐标）
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -1468,6 +1474,21 @@ namespace GameMessage {
       }
     }
 
+    /// <summary>Field number for the "spawnUnit" field.</summary>
+    public const int SpawnUnitFieldNumber = 6;
+    /// <summary>
+    ///在场景出生点生成发送者的单位
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::GameMessage.SpawnUnitCommand SpawnUnit {
+      get { return contentCase_ == ContentOneofCase.SpawnUnit ? (global::GameMessage.SpawnUnitCommand) content_ : null; }
+      set {
+        content_ = value;
+        contentCase_ = value == null ? ContentOneofCase.None : ContentOneofCase.SpawnUnit;
+      }
+    }
+
     private object content_;
     /// <summary>Enum of possible cases for the "content" oneof.</summary>
     public enum ContentOneofCase {
@@ -1477,6 +1498,7 @@ namespace GameMessage {
       Attack = 3,
       Build = 4,
       Interact = 5,
+      SpawnUnit = 6,
     }
     private ContentOneofCase contentCase_ = ContentOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1512,6 +1534,7 @@ namespace GameMessage {
       if (!object.Equals(Attack, other.Attack)) return false;
       if (!object.Equals(Build, other.Build)) return false;
       if (!object.Equals(Interact, other.Interact)) return false;
+      if (!object.Equals(SpawnUnit, other.SpawnUnit)) return false;
       if (ContentCase != other.ContentCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -1525,6 +1548,7 @@ namespace GameMessage {
       if (contentCase_ == ContentOneofCase.Attack) hash ^= Attack.GetHashCode();
       if (contentCase_ == ContentOneofCase.Build) hash ^= Build.GetHashCode();
       if (contentCase_ == ContentOneofCase.Interact) hash ^= Interact.GetHashCode();
+      if (contentCase_ == ContentOneofCase.SpawnUnit) hash ^= SpawnUnit.GetHashCode();
       hash ^= (int) contentCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -1564,6 +1588,10 @@ namespace GameMessage {
         output.WriteRawTag(42);
         output.WriteMessage(Interact);
       }
+      if (contentCase_ == ContentOneofCase.SpawnUnit) {
+        output.WriteRawTag(50);
+        output.WriteMessage(SpawnUnit);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -1594,6 +1622,10 @@ namespace GameMessage {
         output.WriteRawTag(42);
         output.WriteMessage(Interact);
       }
+      if (contentCase_ == ContentOneofCase.SpawnUnit) {
+        output.WriteRawTag(50);
+        output.WriteMessage(SpawnUnit);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -1618,6 +1650,9 @@ namespace GameMessage {
       }
       if (contentCase_ == ContentOneofCase.Interact) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(Interact);
+      }
+      if (contentCase_ == ContentOneofCase.SpawnUnit) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(SpawnUnit);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -1661,6 +1696,12 @@ namespace GameMessage {
             Interact = new global::GameMessage.InteractCommand();
           }
           Interact.MergeFrom(other.Interact);
+          break;
+        case ContentOneofCase.SpawnUnit:
+          if (SpawnUnit == null) {
+            SpawnUnit = new global::GameMessage.SpawnUnitCommand();
+          }
+          SpawnUnit.MergeFrom(other.SpawnUnit);
           break;
       }
 
@@ -1724,6 +1765,15 @@ namespace GameMessage {
             Interact = subBuilder;
             break;
           }
+          case 50: {
+            global::GameMessage.SpawnUnitCommand subBuilder = new global::GameMessage.SpawnUnitCommand();
+            if (contentCase_ == ContentOneofCase.SpawnUnit) {
+              subBuilder.MergeFrom(SpawnUnit);
+            }
+            input.ReadMessage(subBuilder);
+            SpawnUnit = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -1784,6 +1834,167 @@ namespace GameMessage {
             Interact = subBuilder;
             break;
           }
+          case 50: {
+            global::GameMessage.SpawnUnitCommand subBuilder = new global::GameMessage.SpawnUnitCommand();
+            if (contentCase_ == ContentOneofCase.SpawnUnit) {
+              subBuilder.MergeFrom(SpawnUnit);
+            }
+            input.ReadMessage(subBuilder);
+            SpawnUnit = subBuilder;
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  public sealed partial class SpawnUnitCommand : pb::IMessage<SpawnUnitCommand>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<SpawnUnitCommand> _parser = new pb::MessageParser<SpawnUnitCommand>(() => new SpawnUnitCommand());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<SpawnUnitCommand> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[6]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SpawnUnitCommand() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SpawnUnitCommand(SpawnUnitCommand other) : this() {
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SpawnUnitCommand Clone() {
+      return new SpawnUnitCommand(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as SpawnUnitCommand);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(SpawnUnitCommand other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(SpawnUnitCommand other) {
+      if (other == null) {
+        return;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+        switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
         }
       }
     }
@@ -1805,7 +2016,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[6]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[7]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1957,7 +2168,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[7]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[8]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2155,7 +2366,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[8]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[9]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2353,7 +2564,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[9]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[10]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2545,7 +2756,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[10]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[11]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2737,7 +2948,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[11]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[12]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3098,7 +3309,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[12]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[13]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3382,7 +3593,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[13]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[14]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3697,7 +3908,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[14]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[15]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3889,7 +4100,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[15]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4161,7 +4372,7 @@ namespace GameMessage {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[16]; }
+      get { return global::GameMessage.GameMessageReflection.Descriptor.MessageTypes[17]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

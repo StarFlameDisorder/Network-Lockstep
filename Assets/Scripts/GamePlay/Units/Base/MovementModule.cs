@@ -16,6 +16,15 @@ namespace GamePlay.Units.Base
         private int _pathIndex;
         
         
+        /// <summary>将仍会影响移动结果的速度和剩余路径混入世界哈希。</summary>
+        internal void MixHash(ref uint hash)
+        {
+            FrameSync.WorldStateHash.MixInt(ref hash, MoveSpeed.GetRawValue());
+            FrameSync.WorldStateHash.MixInt(ref hash, _path.Count - _pathIndex);
+            for (int i = _pathIndex; i < _path.Count; i++)
+                FrameSync.WorldStateHash.MixVector(ref hash, _path[i]);
+        }
+
         public bool IsMoving => _pathIndex < _path.Count;
 
         /// <summary>移动速度，单位为世界单位每秒，必须非负。</summary>

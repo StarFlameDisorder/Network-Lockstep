@@ -172,7 +172,7 @@ namespace DevelopDebug
         {
             if (!world.Buffer.TryPeekNextFrame(out var inputs)) return false;
 
-            CargoDemoSceneManager.SimulateFrame(world.Players, inputs, world.Items);
+            CargoDemoSimulation.SimulateFrame(world.Players, inputs, world.Items);
             world.Buffer.ConsumeNextFrame();
             return true;
         }

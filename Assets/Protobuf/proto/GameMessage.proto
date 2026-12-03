@@ -42,11 +42,15 @@ message PlayerSync
 message Command{
     oneof content{
         MoveDirectionCommand moveDirection = 1;//持续方向移动（键盘直接操纵，调试方便）
-        MoveToCommand moveTo = 2;//移动到目标点（未来 RTS 正式移动方式）
+        MoveToCommand moveTo = 2;//移动到目标点（RTS 世界坐标）
         AttackCommand attack = 3;
         BuildCommand build = 4;
         InteractCommand interact = 5;//上下文交互（协作搬运 demo：拾取/放下，无参数，由 Simulate 按位置解析）
+        SpawnUnitCommand spawnUnit = 6;//在场景出生点生成发送者的单位
     }
+}
+
+message SpawnUnitCommand{
 }
 
 message InteractCommand{

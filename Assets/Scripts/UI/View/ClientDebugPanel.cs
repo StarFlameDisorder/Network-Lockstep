@@ -146,7 +146,7 @@ namespace UI.View
 
         private GameClient _gameClient;
         private GameSync _gameSync;
-        private CargoDemoSceneManager _cargoDemo;
+        private CargoDemoSimulation _cargoDemo;
 
         private void Start()
         {

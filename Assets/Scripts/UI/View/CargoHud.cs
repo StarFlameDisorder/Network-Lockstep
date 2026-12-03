@@ -13,11 +13,11 @@ namespace UI.View
     /// </summary>
     public class CargoHud : MonoBehaviour
     {
-        private CargoDemoSceneManager _scene;
+        private CargoDemoSimulation _scene;
         private GameSync _sync;
 
         /// <summary>绑定本 HUD 所显示的搬运场景。</summary>
-        public void Bind(CargoDemoSceneManager scene)
+        public void Bind(CargoDemoSimulation scene)
         {
             _scene = scene;
             Global.TryGet(out _sync);

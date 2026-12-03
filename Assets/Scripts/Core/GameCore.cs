@@ -4,6 +4,7 @@ using FrameSync;
 using GamePlay.Demo;
 using GamePlay.Input;
 using GamePlay.Units;
+using GamePlay.Temp;
 using Network.Client;
 using Network.Server;
 using UnityEngine;
@@ -22,7 +23,8 @@ namespace Core
         public TimerManager TimerMgr { get; private set; }
         public GameServer GameServer { get; private set; }
         public GameClient GameClient { get; private set; }
-        public CargoDemoSceneManager CargoDemo { get; private set; }
+        public CargoDemoSimulation CargoDemo { get; private set; }
+        public RtsWorldSimulation RtsWorld { get; private set; }
         public GameSync GameSync { get; private set; }
         
         #endregion
@@ -35,6 +37,7 @@ namespace Core
         [SerializeField] private bool _enableNetworking = true;
         
         [SerializeField] private GameObject _playerPrefab;
+        [SerializeField] private TempUnitGenerator _rtsScene;
 
         #endregion
         
@@ -61,26 +64,24 @@ namespace Core
             DataProxyMgr = SystemMgr.RegisterSystem<DataProxyManager>();
             TimerMgr = SystemMgr.RegisterSystem<TimerManager>();
             
-            if (_enableNetworking)
+            if (!_enableNetworking) return;
+
+            GameServer = SystemMgr.RegisterSystem<GameServer>();
+            GameClient = SystemMgr.RegisterSystem<GameClient>();
+            GameSync = SystemMgr.RegisterSystem<GameSync>();
+            if (_rtsScene != null)
             {
-                // 服务端子系统中立（独立线程运行网络监听）
-                GameServer = SystemMgr.RegisterSystem<GameServer>();
-                GameClient = SystemMgr.RegisterSystem<GameClient>();
+                RtsWorld = new RtsWorldSimulation(_rtsScene);
+                GameServer.Room.AllowJoinDuringRound = false;
+                GameSync.PostInit(RtsWorld);
+                var input = SystemMgr.RegisterSystem<PlayerInputSystem>();
+                input.CommandSubmitted += GameSync.EnqueueCommand;
             }
-            
-            
-            
-            if (_enableNetworking)
+            else
             {
-                // 帧同步主控
-                GameSync = SystemMgr.RegisterSystem<GameSync>();
-                CargoDemo = new CargoDemoSceneManager(_playerPrefab);
+                CargoDemo = new CargoDemoSimulation(_playerPrefab);
                 GameSync.PostInit(CargoDemo);
             }
-
-            var units = SystemMgr.RegisterSystem<UnitManagementSystem>();
-            var input = SystemMgr.RegisterSystem<PlayerInputSystem>();
-            input.CommandSubmitted += units.DispatchPlayerCommand;
         }
         
         /// <summary>

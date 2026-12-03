@@ -63,7 +63,7 @@ namespace DevelopDebug
                 Require(!unfinished.Complete, "未满停止帧数被判为完成");
 
                 // 通过独占租约检查重复接管与释放，不需要启动网络或修改世界。
-                var bridge = new FrameSync.GameSyncTestBridge();
+                var bridge = new GameSyncTestBridge();
                 var lease = bridge.TestAcquireInput(_ => { });
                 bool rejected = false;
                 try { bridge.TestAcquireInput(_ => { }); } catch (InvalidOperationException) { rejected = true; }

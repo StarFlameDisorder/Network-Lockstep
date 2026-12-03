@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Core;
+using DevelopDebug;
 using Framework;
 using GameMessage;
 using Network;
@@ -130,7 +131,7 @@ namespace FrameSync
             _simulation.StartRound(participants);
             StartGame();
             
-            if (reportInitialSnapshot)
+            if (reportInitialSnapshot && _simulation is IFrameSnapshot)
             {
                 SyncSnapshot(0, _gameClient.GetClientId());
                 _lastSnapshotFrameId = 0;
@@ -146,8 +147,12 @@ namespace FrameSync
         private ulong? _lastAppliedSnapshotFrameId;    // 最近一次应用（重建）的快照帧号（去重用）
         private FrameCommandCodec _commandCodec = new();
 
-        /// <summary>按提交顺序接收本地输入，由输入编码器组装待发送帧。</summary>
-        public void EnqueueCommand(InputCommand command) => _commandCodec.Enqueue(command);
+        /// <summary>对局运行时按提交顺序接收本地命令，交由编码器组装待发送帧。</summary>
+        public void EnqueueCommand(InputCommand command)
+        {
+            if (_status == GameStatus.Started)
+                _commandCodec.Enqueue(command);
+        }
 
         /// <summary>
         /// 发送本帧本地输入到服务器（帧号由服务端统一分配）。
@@ -219,7 +224,7 @@ namespace FrameSync
         private void SyncSnapshot(UInt64 frameId, uint clientId)
         {
             var snapshot = new GameSnapshot { FrameId = frameId };
-            _simulation.WriteSnapshot(snapshot);
+            ((IFrameSnapshot)_simulation).WriteSnapshot(snapshot);
 
             ClientMessage snapMessage = new ClientMessage
             {
@@ -303,7 +308,7 @@ namespace FrameSync
 #if UNITY_EDITOR
                 TestBridge.NotifyFrameExecuted(frameId, inputs, _simulation);
 #endif
-                TryReportSnapshot(frameId);
+                if (_simulation is IFrameSnapshot) TryReportSnapshot(frameId);
                 TryReportHash(frameId);
             }
 
@@ -352,6 +357,7 @@ namespace FrameSync
 
         void ReceiveSnapshotMessage(GameSnapshotMessage message)
         {
+            if (_simulation is not IFrameSnapshot) return;
             if (message.ContentCase == GameSnapshotMessage.ContentOneofCase.Snapshot)
             {
                 ApplySnapshot(message.Snapshot);
@@ -379,7 +385,7 @@ namespace FrameSync
                 return;
             }
 
-            _simulation.RestoreSnapshot(snapshot);
+            ((IFrameSnapshot)_simulation).RestoreSnapshot(snapshot);
             _frameBuffer.Reset(snapshot.FrameId);
             _latestServerFrameId = Math.Max(_latestServerFrameId, snapshot.FrameId);
             _lastSnapshotFrameId = snapshot.FrameId;

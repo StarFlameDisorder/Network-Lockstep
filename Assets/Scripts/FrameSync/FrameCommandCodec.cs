@@ -69,6 +69,9 @@ namespace FrameSync
                                 command.MoveTo.Target.Z)
                         });
                         break;
+                    case Command.ContentOneofCase.SpawnUnit:
+                        input.Commands.Add(new InputCommand { Type = CommandType.SpawnUnit });
+                        break;
                     case Command.ContentOneofCase.Interact:
                         input.Commands.Add(new InputCommand { Type = CommandType.Interact });
                         break;
@@ -98,6 +101,8 @@ namespace FrameSync
                             Target = ToVector3D(command.MoveToTarget)
                         }
                     };
+                case CommandType.SpawnUnit:
+                    return new Command { SpawnUnit = new SpawnUnitCommand() };
                 case CommandType.Interact:
                     return new Command
                     {

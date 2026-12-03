@@ -11,7 +11,7 @@ using UnityEngine;
 namespace GamePlay.Demo
 {
     /// <summary>管理搬运场景的实体、表现、帧模拟与快照恢复。</summary>
-    public sealed class CargoDemoSceneManager : IFrameSimulation
+    public sealed class CargoDemoSimulation : IFrameSimulation, IFrameSnapshot
     {
         private static readonly FixedPoint FrameSpacing = FixedPoint.FromFloat(1f / GameConstants.GAME_FRAME_RATE);
         private static readonly FixedPoint Speed = FixedPoint.FromInt(10);
@@ -37,7 +37,7 @@ namespace GamePlay.Demo
             }
         }
 
-        public CargoDemoSceneManager(GameObject playerPrefab)
+        public CargoDemoSimulation(GameObject playerPrefab)
         {
             _playerPrefab = playerPrefab;
         }

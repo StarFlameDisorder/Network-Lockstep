@@ -155,8 +155,17 @@ namespace Network.Server
             }
         }
 
+        /// <summary>允许运行中的房间通过快照接纳重连与中途加入的玩家。</summary>
+        public bool AllowJoinDuringRound { get; set; } = true;
+
         private void JoinRoom(string name, uint clientId)
         {
+            if (_isRunning && !AllowJoinDuringRound)
+            {
+                var refusal = new ServerMessage { CommonMessage = "本局已开始，请在下一局开局前加入。" };
+                OnSendTcp?.Invoke(clientId, refusal.ToByteArray());
+                return;
+            }
             uint playerId = GetPlayerIdByName(name);
             bool isReconnect = playerId != 0;
             bool isMidGameJoin = !isReconnect && _isRunning;

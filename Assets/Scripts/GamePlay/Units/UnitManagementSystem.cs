@@ -1,125 +1,55 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using Core;
-using Framework;
 using FrameSync;
 using GamePlay.Units.Base;
-using UnityEngine;
 
 namespace GamePlay.Units
 {
-    /// <summary>
-    /// 管理逻辑世界中的单位
-    /// </summary>
-    public class UnitManagementSystem : SubSystemBase
+    /// <summary>持有本局单位，按分配的单位 ID 顺序分派命令和推进模拟。</summary>
+    public sealed class UnitManagementSystem
     {
-        //TODO:单位空间位置映射
+        private readonly List<UnitEntity> _units = new();
 
-        public override SubSystemPriority Priority => SubSystemPriority.UnitManager;
-
-        #region 属性
-
-        private int _nextId = 1;
-        // 单位主表，按整数 ID 升序确定模拟顺序。
-        private readonly SortedDictionary<int, UnitEntity> _id2Units = new();
-        private readonly List<int> _stepIds = new();
-
-        #endregion
-
-        #region 单位管理
-        
-        /// <summary>为新单位分配 ID 并注册；重复注册返回 -1。</summary>
-        public int TryRegister(UnitEntity unit)
+        /// <summary>为发送者创建单位，ID 在本局内从 1 递增。</summary>
+        public UnitEntity Spawn(string playerName, FixedPointVector3 position)
         {
-            if (unit == null) throw new ArgumentNullException(nameof(unit));
-            if (unit.Id > 0)
-            {
-                Debug.LogWarning($"[Client][UnitManagementSystem] 单位已分配 ID：{unit.Id}");
-                return -1;
-            }
-            int id = _nextId;
-            _nextId = checked(id + 1);
-            _id2Units.Add(id, unit);
-            return id;
+            var unit = new UnitEntity(checked(_units.Count + 1), playerName, position);
+            _units.Add(unit);
+            return unit;
         }
 
-        /// <summary>按单位 ID 查找已注册的实体。</summary>
-        public bool TryGetUnit(int unitId, out UnitEntity unit)
+        /// <summary>按单位 ID 顺序向指定玩家的单位分发命令。</summary>
+        public void DispatchPlayerCommand(string playerName, InputCommand command)
         {
-            return _id2Units.TryGetValue(unitId, out unit);
-        }
-
-        /// <summary>移除指定单位；ID 未注册时返回 <c>false</c>。</summary>
-        public bool TryRemove(int unitId)
-        {
-            return _id2Units.Remove(unitId);
-        }
-        
-        #endregion
-
-        #region 命令处理
-
-        /// <summary>按单位 ID 升序向指定玩家的已注册单位分发命令。</summary>
-        public void DispatchPlayerCommand(int playerId, InputCommand command)
-        {
-            // 指令可触发状态回调并改变注册表，本次指挥只处理开始分发时已有的单位。
-            foreach (int id in _id2Units.Keys.ToArray())
-            {
-                //TODO:命令集中处理 单位操作、编组等
-                if (_id2Units.TryGetValue(id, out var unit) && unit.PlayerId == playerId)
+            foreach (var unit in _units)
+                if (unit.PlayerName == playerName)
                     unit.ExecuteCommand(command);
-            }
         }
 
-        /// <summary>按帧号、玩家名和玩家提交顺序交付单位指令。</summary>
-        public event Action<ulong, string, InputCommand> CommandReceived;
-
-        /// <summary>按玩家名的 Ordinal 顺序交付本帧命令。</summary>
-        public void ConsumeFrame(ulong frameId, IReadOnlyDictionary<string, FrameInput> inputs)
+        /// <summary>按单位 ID 顺序推进本帧参与者的单位，步长单位为秒。</summary>
+        public void StepUnits(IReadOnlyDictionary<string, FrameInput> inputs, FixedPoint deltaTime)
         {
-            foreach (var playerId in inputs.Keys.OrderBy(id => id, StringComparer.Ordinal))
-            {
-                var input = inputs[playerId];
-                if (input == null) continue;
-                foreach (var command in input.Commands)
-                    CommandReceived?.Invoke(frameId, playerId, command);
-            }
-
-        }
-
-        #endregion
-
-        #region 单位模拟
-
-        public override void FixedUpdate(float fixedDeltaTime)
-        {
-            StepUnits(FixedPoint.FromFloat(fixedDeltaTime));
-        }
-
-        /// <summary>按整数 ID 升序推进步开始时已注册且尚未移除的单位，步长单位为秒。</summary>
-        public void StepUnits(FixedPoint deltaTime)
-        {
-            // 状态回调可能增删单位，本步新增的单位从下一步开始推进。
-            _stepIds.Clear();
-            _stepIds.AddRange(_id2Units.Keys);
-            foreach (int id in _stepIds)
-            {
-                if (_id2Units.TryGetValue(id, out var unit))
+            foreach (var unit in _units)
+                if (inputs.TryGetValue(unit.PlayerName, out var input) && input != null)
                     unit.Update(deltaTime);
-            }
         }
 
-        #endregion
-
-        #region 生命周期
-
-        public override void Destroy()
+        /// <summary>按确定顺序读取影响后续模拟的单位数据。</summary>
+        public uint ComputeHash()
         {
-            _id2Units.Clear();
-            _stepIds.Clear();
+            uint hash = 2166136261u;
+            WorldStateHash.MixInt(ref hash, _units.Count);
+            foreach (var unit in _units)
+            {
+                WorldStateHash.MixInt(ref hash, unit.Id);
+                WorldStateHash.MixString(ref hash, unit.PlayerName);
+                WorldStateHash.MixVector(ref hash, unit.Position);
+                WorldStateHash.MixInt(ref hash, (int)unit.StateMachine.CurrentState);
+                unit.MovementModule.MixHash(ref hash);
+            }
+            return hash;
         }
 
-        #endregion
+        public void Clear() => _units.Clear();
     }
 }

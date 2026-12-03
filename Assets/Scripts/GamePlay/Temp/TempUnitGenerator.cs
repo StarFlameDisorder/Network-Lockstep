@@ -1,24 +1,22 @@
-using System;
+using Core;
 using GamePlay.Units.Base;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace GamePlay.Temp
 {
-    /// <summary>
-    /// 临时脚本 创建单位
-    /// </summary>
-    public class TempUnitGenerator:MonoBehaviour
+    /// <summary>提供场景出生点与单位预制体，将单位视图绑定到本局实体。</summary>
+    public class TempUnitGenerator : MonoBehaviour
     {
-        [SerializeField] GameObject unitPrefab;
+        [SerializeField] private GameObject unitPrefab;
 
-        private void Update()
+        public FixedPointVector3 SpawnPosition => FixedPointVector3.FromVector3(transform.position);
+
+        public UnitView CreateView(UnitEntity unit)
         {
-            if (Keyboard.current.spaceKey.wasReleasedThisFrame)
-            {
-                GameObject newUnit = Instantiate(unitPrefab,transform);
-                newUnit.GetComponent<UnitView>()?.Init(1);
-            }
+            var instance = Instantiate(unitPrefab, transform);
+            var view = instance.GetComponent<UnitView>();
+            view.Bind(unit);
+            return view;
         }
     }
 }

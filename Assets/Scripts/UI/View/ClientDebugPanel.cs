@@ -181,6 +181,13 @@ namespace UI.View
 
         #region 面板显隐
 
+        /// <summary>设置整个面板的可见性，并保留内容区的折叠状态。</summary>
+        public void SetPanelVisible(bool visible)
+        {
+            if (_panelRoot != null)
+                _panelRoot.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         private void TogglePanel()
         {
             _panelVisible = !_panelVisible;

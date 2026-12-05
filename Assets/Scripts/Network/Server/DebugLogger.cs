@@ -14,6 +14,15 @@ namespace Network.Server
         // 线程安全队列：服务端网络线程写入，Unity 主线程读取
         private static readonly ConcurrentQueue<LogEntry> _serverLogs = new();
         private static readonly ConcurrentQueue<LogEntry> _clientLogs = new();
+        private const int RecentMessageLimit = 6;
+        private static readonly Queue<string> _recentMessages = new(RecentMessageLimit);
+
+        /// <summary>按记录顺序读取两端最近的普通日志，保留面板的待消费条目。</summary>
+        public static string[] GetRecentMessages()
+        {
+            lock (_recentMessages)
+                return _recentMessages.ToArray();
+        }
         
         /// <summary>最大保留条数（超出后丢弃旧条目）</summary>
         private const int MAX_ENTRIES = 50;
@@ -100,6 +109,15 @@ namespace Network.Server
             };
 
             queue.Enqueue(entry);
+            if (!isVerbose)
+            {
+                string source = queue == _clientLogs ? "客户端" : "服务端";
+                lock (_recentMessages)
+                {
+                    if (_recentMessages.Count == RecentMessageLimit) _recentMessages.Dequeue();
+                    _recentMessages.Enqueue($"{entry.Time} [{source}] {tag} {direction} {content}");
+                }
+            }
 
             // 队列过长时丢弃最旧的
             while (queue.Count > MAX_ENTRIES)
@@ -121,6 +139,8 @@ namespace Network.Server
         /// <summary>清空所有日志</summary>
         public static void ClearAll()
         {
+            lock (_recentMessages)
+                _recentMessages.Clear();
             while (_serverLogs.TryDequeue(out _)) { }
             while (_clientLogs.TryDequeue(out _)) { }
         }

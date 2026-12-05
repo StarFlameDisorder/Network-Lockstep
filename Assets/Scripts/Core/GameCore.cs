@@ -7,6 +7,7 @@ using GamePlay.Units;
 using GamePlay.Temp;
 using Network.Client;
 using Network.Server;
+using UI.View;
 using UnityEngine;
 
 namespace Core
@@ -38,6 +39,9 @@ namespace Core
         
         [SerializeField] private GameObject _playerPrefab;
         [SerializeField] private TempUnitGenerator _rtsScene;
+        [SerializeField] private ClientDebugPanel _clientDebugPanelPrefab;
+        [SerializeField] private ServerDebugPanel _serverDebugPanelPrefab;
+        [SerializeField] private FrameDebugOverlay _frameDebugOverlayPrefab;
 
         #endregion
         
@@ -82,6 +86,12 @@ namespace Core
                 CargoDemo = new CargoDemoSimulation(_playerPrefab);
                 GameSync.PostInit(CargoDemo);
             }
+
+            var clientPanel = Instantiate(_clientDebugPanelPrefab, transform);
+            var serverPanel = Instantiate(_serverDebugPanelPrefab, transform);
+            var overlay = Instantiate(_frameDebugOverlayPrefab, transform);
+            overlay.Initialize(this);
+            gameObject.AddComponent<DebugHotkeys>().Initialize(clientPanel, serverPanel, overlay);
         }
         
         /// <summary>
